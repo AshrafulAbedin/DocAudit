@@ -1,0 +1,47 @@
+# --- secrets (rule 8: never commit) ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+.claude/settings.local.json
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+
+# --- uploaded documents / generated data (keep the folders, not the contents) ---
+backend/storage/
+/storage/
+eval/data/*
+!eval/data/.gitkeep
+
+# --- Node / Next.js ---
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+npm-debug.log*
+
+# --- editors / OS ---
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log
+.gstack/
+
+# --- Markdown files ---
+*.md

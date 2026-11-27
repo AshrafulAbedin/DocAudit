@@ -1,0 +1,389 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+/* DocAudit theme. Spec and provenance: docs/UI_STYLE.md (look of rizqsa.com, its
+   dashboard palette, light + dark). Colors are defined once below as CSS variables and
+   exposed to Tailwind through @theme, so `bg-brand`, `text-gold-text`, `shadow-md`... */
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --font-sans: var(--font-cairo), Tahoma, Arial, sans-serif;
+  --font-heading: var(--font-cairo), Tahoma, Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* shadcn roles */
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  /* DocAudit roles (docs/UI_STYLE.md "Color") */
+  --color-brand: var(--brand);
+  --color-brand-hover: var(--brand-hover);
+  --color-on-brand: var(--on-brand);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-text: var(--brand-text);
+  --color-gold: var(--gold);
+  --color-gold-soft: var(--gold-soft);
+  --color-gold-text: var(--gold-text);
+  --color-gold-accent: var(--gold-accent);
+  --color-heading: var(--heading);
+  --color-surface-soft: var(--surface-soft);
+  --color-surface-hover: var(--surface-hover);
+  --color-ink-faint: var(--ink-faint);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+
+  /* Radius: base 10px (buttons); cards use rounded-xl = 14px, hero panels rounded-3xl. */
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.4);
+  --radius-4xl: calc(var(--radius) * 2.6);
+
+  /* Emerald-tinted depth (black in dark mode) */
+  --shadow-xs: var(--elevation-xs);
+  --shadow-sm: var(--elevation-sm);
+  --shadow-md: var(--elevation-md);
+  --shadow-lg: var(--elevation-lg);
+
+  /* Motion: one "settle" curve for movement (docs/UI_STYLE.md "Motion") */
+  --ease-settle: cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-rise: rise 0.5s var(--ease-settle) both;
+  --animate-float: float 5.5s ease-in-out infinite alternate;
+  --animate-drift: drift 18s ease-in-out infinite alternate;
+  --animate-pulse-ring: pulse-ring 2s ease-out infinite;
+  --animate-draw: draw 0.6s var(--ease-settle) both;
+}
+
+:root {
+  --radius: 0.625rem;
+
+  /* light: dashboard palette */
+  --background: #f4f7f5;
+  --foreground: #102a2e;
+  --card: #ffffff;
+  --card-foreground: #102a2e;
+  --popover: #ffffff;
+  --popover-foreground: #102a2e;
+  --primary: #0d4638;
+  --primary-foreground: #ffffff;
+  --secondary: #edf3f0;
+  --secondary-foreground: #102a2e;
+  --muted: #edf3f0;
+  --muted-foreground: #55686b;
+  --accent: #edf3f0;
+  --accent-foreground: #102a2e;
+  --destructive: #a8382c;
+  --border: #dce5e1;
+  --input: #c3d1cc;
+  --ring: #0f6b5b;
+  --chart-1: #0d4638;
+  --chart-2: #c59d5f;
+  --chart-3: #2f8f7c;
+  --chart-4: #5f3029;
+  --chart-5: #7b8e93;
+  --sidebar: #ffffff;
+  --sidebar-foreground: #55686b;
+  --sidebar-primary: #0d4638;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #edf3f0;
+  --sidebar-accent-foreground: #102a2e;
+  --sidebar-border: #dce5e1;
+  --sidebar-ring: #0f6b5b;
+
+  --brand: #0d4638;
+  --brand-hover: #07392e;
+  --on-brand: #ffffff;
+  --brand-soft: #e3f0eb;
+  --brand-text: #0f6b5b;
+  --gold: #c59d5f;
+  --gold-soft: #f8f3ea;
+  --gold-text: #7d5a1c;
+  --gold-accent: #8a6420; /* accent words in headings (public hero on rizqsa.com) */
+  --heading: #0d4638; /* landing headings are emerald, not black */
+  --surface-soft: #edf3f0;
+  --surface-hover: #f6faf8;
+  --ink-faint: #66777b;
+  --success: #17663f;
+  --success-soft: #e9f4ee;
+  --warning: #8a4b00;
+  --warning-soft: #faf4e9;
+  --danger: #a8382c;
+  --danger-soft: #fbf1ef;
+  --info: #1d5fa8;
+  --info-soft: #edf3fa;
+
+  --elevation-xs: 0 1px 2px #113a310f;
+  --elevation-sm: 0 1px 3px #0d46380f, 0 6px 16px #0d46380d;
+  --elevation-md: 0 12px 32px #0d46381f;
+  --elevation-lg: 0 24px 64px #07261f2e;
+  --elevation-hover: 0 20px 44px #0d46381c;
+  --hero-from: #fff8ef;
+  --hero-to: #f4f7f5;
+  --blob-brand: #0d463817;
+  --blob-gold: #c59d5f1a;
+  --scrollbar-thumb: #0d463852;
+}
+
+.dark {
+  /* dark: neutral black surfaces, crisp white primary, warm gold accent */
+  --background: #0a0a0a;
+  --foreground: #f5f5f5;
+  --card: #161616;
+  --card-foreground: #f5f5f5;
+  --popover: #161616;
+  --popover-foreground: #f5f5f5;
+  --primary: #f5f5f5;
+  --primary-foreground: #0a0a0a;
+  --secondary: #1d1d1d;
+  --secondary-foreground: #f5f5f5;
+  --muted: #1d1d1d;
+  --muted-foreground: #a3a3a3;
+  --accent: #1f1f1f;
+  --accent-foreground: #f5f5f5;
+  --destructive: #f29a90;
+  --border: #262626;
+  --input: #363636;
+  --ring: #d4d4d4;
+  --chart-1: #e5e5e5;
+  --chart-2: #dfbc76;
+  --chart-3: #a3a3a3;
+  --chart-4: #d29a8f;
+  --chart-5: #737373;
+  --sidebar: #0f0f0f;
+  --sidebar-foreground: #a3a3a3;
+  --sidebar-primary: #f5f5f5;
+  --sidebar-primary-foreground: #0a0a0a;
+  --sidebar-accent: #1d1d1d;
+  --sidebar-accent-foreground: #f5f5f5;
+  --sidebar-border: #262626;
+  --sidebar-ring: #d4d4d4;
+
+  --brand: #f5f5f5;
+  --brand-hover: #e5e5e5;
+  --on-brand: #0a0a0a;
+  --brand-soft: #222222;
+  --brand-text: #f5f5f5;
+  --gold: #dfbc76;
+  --gold-soft: #262014;
+  --gold-text: #e6c88a;
+  --gold-accent: #dfbc76;
+  --heading: #ffffff;
+  --surface-soft: #111111;
+  --surface-hover: #1f1f1f;
+  --ink-faint: #737373;
+  --success: #6ee7a0;
+  --success-soft: #12261b;
+  --warning: #e2bb7c;
+  --warning-soft: #261f12;
+  --danger: #f29a90;
+  --danger-soft: #2b1715;
+  --info: #93c5fd;
+  --info-soft: #152030;
+
+  --elevation-xs: 0 1px 2px #0006;
+  --elevation-sm: 0 1px 3px #00000073, 0 6px 16px #0000004d;
+  --elevation-md: 0 12px 32px #00000080;
+  --elevation-lg: 0 24px 64px #0009;
+  --elevation-hover: 0 20px 44px #00000080;
+  --hero-from: #121212;
+  --hero-to: #0a0a0a;
+  --blob-brand: #ffffff0d;
+  --blob-gold: #dfbc7614;
+  --scrollbar-thumb: #ffffff33;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans;
+    color-scheme: light;
+    scrollbar-color: var(--scrollbar-thumb) transparent;
+  }
+  html.dark {
+    color-scheme: dark;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+  }
+  ::selection {
+    background: color-mix(in oklab, var(--gold) 35%, transparent);
+  }
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+  h1,
+  h2,
+  h3 {
+    @apply font-heading tracking-tight text-balance;
+  }
+}
+
+@layer components {
+  /* Clickable card: lifts and settles, deeper tinted shadow, a brand bar grows along
+     the bottom edge, and its icon chip rises a little. */
+  .card-lift {
+    position: relative;
+    transition:
+      transform 0.4s var(--ease-settle),
+      box-shadow 0.4s var(--ease-settle),
+      border-color 0.4s var(--ease-settle);
+  }
+  .card-lift::after {
+    content: "";
+    position: absolute;
+    inset-inline: 1.75rem;
+    bottom: 0;
+    height: 3px;
+    border-radius: 3px 3px 0 0;
+    background: var(--brand);
+    transform: scaleX(0);
+    transition: transform 0.4s var(--ease-settle);
+  }
+  .card-lift:hover,
+  .card-lift:focus-within {
+    transform: translateY(-0.375rem);
+    box-shadow: var(--elevation-hover);
+    border-color: color-mix(in oklab, var(--brand) 18%, transparent);
+  }
+  .card-lift:hover::after,
+  .card-lift:focus-within::after {
+    transform: scaleX(1);
+  }
+  .card-lift .icon-chip {
+    transition: transform 0.4s var(--ease-settle);
+  }
+  .card-lift:hover .icon-chip,
+  .card-lift:focus-within .icon-chip {
+    transform: translateY(-3px) scale(1.04);
+  }
+
+  /* 2.75rem rounded square holding a stroke-1.75 icon */
+  .icon-chip {
+    @apply inline-flex size-11 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand;
+  }
+  .icon-chip-gold {
+    @apply bg-gold-soft text-gold-text;
+  }
+
+  /* Warm hero backdrop with two slowly drifting blurred blobs */
+  .hero-backdrop {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    background: linear-gradient(180deg, var(--hero-from), var(--hero-to));
+  }
+  .hero-backdrop::before,
+  .hero-backdrop::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    width: clamp(18rem, 34vw, 30rem);
+    aspect-ratio: 1;
+    border-radius: 9999px;
+    filter: blur(64px);
+    animation: var(--animate-drift);
+  }
+  .hero-backdrop::before {
+    top: -8rem;
+    inset-inline-end: -6rem;
+    background: var(--blob-brand);
+  }
+  .hero-backdrop::after {
+    bottom: -10rem;
+    inset-inline-start: -8rem;
+    background: var(--blob-gold);
+    animation-delay: -9s;
+  }
+
+  /* Stagger children that use animate-rise */
+  .stagger > * {
+    animation-delay: calc(var(--i, 0) * 70ms);
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes float {
+  to {
+    transform: translateY(-0.625rem);
+  }
+}
+@keyframes drift {
+  to {
+    transform: translate(1.5rem, -1rem) scale(1.06);
+  }
+}
+@keyframes draw {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes pulse-ring {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in oklab, currentColor 55%, transparent);
+  }
+  70% {
+    box-shadow: 0 0 0 0.45rem transparent;
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+/* Motion is decoration: honour the OS "reduce motion" setting everywhere. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -1,0 +1,162 @@
+# DocAudit: the whole backend in Docker.
+#
+#   docker compose -f infra/docker-compose.yml up -d --build    # everything
+#   docker compose -f infra/docker-compose.yml up -d postgres redis
+#       # databases only, for running the API/worker on your machine (fast edit loop)
+#   docker compose -f infra/docker-compose.yml ps
+#   docker compose -f infra/docker-compose.yml logs -f worker
+#   docker compose -f infra/docker-compose.yml down        # keep data
+#   docker compose -f infra/docker-compose.yml down -v     # wipe data (DB, queue, uploads)
+#
+# Start order: postgres + redis healthy -> migrate (alembic upgrade head) -> api + worker.
+#
+# Ports are bound to 127.0.0.1 only: nothing is exposed to your network.
+#   Web UI   http://127.0.0.1:3000  (proxies /api to the api service)
+#   API      http://127.0.0.1:8000  (docs at /docs)
+#   Flower   http://127.0.0.1:5555  (Celery task monitor; no login, keep it local)
+#   Postgres 127.0.0.1:5433 (not 5432, so it can't clash with a local PostgreSQL)
+# Don't also run the API/worker on your machine at the same time: port 8000 would clash and
+# both workers would take jobs from the same queue.
+
+name: docaudit
+
+x-backend: &backend
+  build:
+    context: ../backend
+    dockerfile: ../infra/backend.Dockerfile
+  restart: unless-stopped
+  # Your .env (optional) for app settings; the values below override the ones that must
+  # differ inside containers (hosts, paths).
+  env_file:
+    - path: ../.env
+      required: false
+  environment:
+    DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-docaudit}:${POSTGRES_PASSWORD:-docaudit}@postgres:5432/${POSTGRES_DB:-docaudit}
+    REDIS_URL: redis://redis:6379/0
+    STORAGE_DIR: /data/storage
+    TESSERACT_CMD: tesseract
+  volumes:
+    - storage:/data/storage # uploads: written by the api, read by the worker
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-docaudit}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-docaudit}
+      POSTGRES_DB: ${POSTGRES_DB:-docaudit}
+    ports:
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5433}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    # AOF persistence so queued Celery jobs survive a Redis restart.
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "127.0.0.1:${REDIS_HOST_PORT:-6379}:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # One-shot: bring the schema up to date, then exit. api/worker wait for it to succeed.
+  migrate:
+    <<: *backend
+    build:
+      context: ../backend
+      dockerfile: ../infra/backend.Dockerfile
+      target: api
+    restart: "no"
+    command: ["alembic", "upgrade", "head"]
+    volumes: []
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    <<: *backend
+    build:
+      context: ../backend
+      dockerfile: ../infra/backend.Dockerfile
+      target: api
+    image: docaudit-api:local
+    ports:
+      - "127.0.0.1:${API_HOST_PORT:-8000}:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+  worker:
+    <<: *backend
+    build:
+      context: ../backend
+      dockerfile: ../infra/backend.Dockerfile
+      target: worker
+    image: docaudit-worker:local
+    # prefork pool (Linux). Each process OCRs one page at a time; raise with more CPU cores.
+    command:
+      - celery
+      - -A
+      - app.workers.celery_app
+      - worker
+      - --loglevel=INFO
+      - --queues=ingest,ocr,llm,default
+      - --concurrency=${WORKER_CONCURRENCY:-2}
+    # Let a running task finish (or hit its time limit) before the container is killed.
+    stop_grace_period: 2m
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A app.workers.celery_app inspect ping -d celery@$$HOSTNAME --timeout 10"]
+      interval: 30s
+      timeout: 20s
+      start_period: 30s
+      retries: 3
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+  web:
+    build:
+      context: ../frontend
+      dockerfile: ../infra/web.Dockerfile
+      args:
+        API_URL: http://api:8000 # the Next.js server proxies /api here (inside compose)
+    image: docaudit-web:local
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${WEB_HOST_PORT:-3000}:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+
+  flower:
+    image: mher/flower:2.0.1
+    restart: unless-stopped
+    environment:
+      CELERY_BROKER_URL: redis://redis:6379/0
+      FLOWER_PORT: "5555"
+    ports:
+      - "127.0.0.1:${FLOWER_HOST_PORT:-5555}:5555"
+    depends_on:
+      redis:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+  redis_data:
+  storage:

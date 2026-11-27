@@ -1,0 +1,10 @@
+# Build context for infra/backend.Dockerfile. Only app code, alembic.ini and the lock/project
+# files go into the image; never local environments, uploads or secrets.
+*
+!app/
+!alembic.ini
+!pyproject.toml
+!uv.lock
+!.python-version
+**/__pycache__/
+**/*.py[cod]

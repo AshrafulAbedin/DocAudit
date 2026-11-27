@@ -1,0 +1,11 @@
+# Build context for infra/web.Dockerfile: sources and lockfile only.
+node_modules
+.next
+out
+coverage
+.env*
+*.log
+**/*.test.ts
+**/*.test.tsx
+vitest.config.mts
+vitest.setup.ts
