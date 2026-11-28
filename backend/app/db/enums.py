@@ -57,3 +57,59 @@ class DocumentErrorCode(StrEnum):
     LLM_FAILED = "LLM_FAILED"
     TIMEOUT = "TIMEOUT"
     INTERNAL_ERROR = "INTERNAL_ERROR"  # unexpected bug; details only in the worker log
+
+
+class UserRole(StrEnum):
+    """viewer: read only. reviewer: + correct invoices, resolve issues, reprocess.
+    admin: + manage users."""
+
+    ADMIN = "admin"
+    REVIEWER = "reviewer"
+    VIEWER = "viewer"
+
+
+class InvoiceStatus(StrEnum):
+    OK = "ok"
+    NEEDS_REVIEW = "needs_review"
+    REVIEWED = "reviewed"  # a person checked it (corrected or confirmed)
+    REJECTED = "rejected"
+
+
+class ExtractionMethod(StrEnum):
+    LLM = "llm"
+    RULES = "rules"
+    SPREADSHEET = "spreadsheet"
+    MANUAL = "manual"
+
+
+class IssueSeverity(StrEnum):
+    ERROR = "error"
+    WARNING = "warning"
+    INFO = "info"
+
+
+class CrossVerificationKind(StrEnum):
+    """ "pdf" = any page document (PDF, scan, photo); "excel" = any spreadsheet (XLSX, XLS,
+    CSV). Names as in DESIGN.md."""
+
+    PDF_PDF = "pdf_pdf"
+    PDF_EXCEL = "pdf_excel"
+    EXCEL_EXCEL = "excel_excel"
+
+
+class CrossVerificationStatus(StrEnum):
+    PENDING = "pending"
+    COMPLETED = "completed"
+    FAILED = "failed"
+
+
+class MatchMethod(StrEnum):
+    EXACT_KEY = "exact_key"  # same supplier + invoice number
+    FUZZY = "fuzzy"  # similar number/supplier, or same supplier + total + date
+
+
+class MatchOutcome(StrEnum):
+    MATCHED = "matched"
+    MISMATCHED = "mismatched"
+    MISSING_LEFT = "missing_left"  # only in the right document
+    MISSING_RIGHT = "missing_right"  # only in the left document

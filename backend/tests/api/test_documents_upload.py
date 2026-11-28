@@ -2,6 +2,7 @@
 
 import hashlib
 import io
+import re
 import uuid
 import zipfile
 from typing import Any
@@ -83,7 +84,9 @@ async def test_upload_multiple_files(
     assert pdf_row.status is DocumentStatus.QUEUED
     assert pdf_row.sha256 == hashlib.sha256(PDF).hexdigest()
     assert pdf_row.size_bytes == len(PDF)
-    assert pdf_row.storage_key.endswith(".pdf") and "a.pdf" not in pdf_row.storage_key
+    # A UUID key, never the user's filename. (Not `"a.pdf" not in key`: a random hex name
+    # ending in "a" made that fail about one run in 16.)
+    assert re.fullmatch(r"[0-9a-f]{2}/[0-9a-f]{2}/[0-9a-f]{32}\.pdf", pdf_row.storage_key)
     with storage_of(app).open(pdf_row.storage_key) as f:
         assert f.read() == PDF
 

@@ -37,7 +37,11 @@ RUN useradd --system --uid 10001 --home-dir /app --shell /usr/sbin/nologin docau
 COPY alembic.ini ./
 COPY app ./app
 
-ENV STORAGE_DIR=/data/storage
+ENV STORAGE_DIR=/data/storage \
+    # The embedding model goes to STORAGE_DIR/models, but Hugging Face's downloader also
+    # keeps its own cache under HF_HOME (default $HOME/.cache, and $HOME=/app is read-only
+    # for this user): without this, the model download fails with "Permission denied".
+    HF_HOME=/tmp/huggingface
 
 # --- api ---------------------------------------------------------------------------------
 FROM base AS api

@@ -67,6 +67,17 @@ class Settings(BaseSettings):
     # If the model declines a request, the API re-runs it on a fallback model in the same call.
     llm_refusal_fallback: bool = True
 
+    # --- extraction ---
+    # How "03/04/2024" is read when nothing in the invoice settles it (flagged AMBIGUOUS_DATE).
+    date_order_default: Literal["DMY", "MDY"] = "DMY"
+
+    # --- search ---
+    # Semantic search embeds page text locally (all-MiniLM-L6-v2 via fastembed). Off: keyword
+    # search only, and no model is downloaded.
+    semantic_search_enabled: bool = True
+    # Where the model (~90 MB, downloaded on first use) is kept. Default: <storage_dir>/models.
+    embedding_cache_dir: Path | None = None
+
     # --- spreadsheets ---
     # Encoding for CSVs that are neither UTF-8 nor marked by a BOM, unless the file is clearly
     # in a non-Latin script (detected). cp1252 = Excel on Western-European Windows; use
@@ -89,6 +100,18 @@ class Settings(BaseSettings):
     # before it fills the disk.
     max_request_mb: int = Field(default=1024, gt=0)
 
+    # --- auth / API ---
+    access_token_minutes: int = Field(default=60, gt=0)
+    # Browser origins allowed to call the API directly (the web app normally goes through
+    # its own /api proxy and needs none). Comma-separated.
+    cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
+    rate_limit_enabled: bool = True
+    rate_limit_default: str = "300/minute"  # per client IP, every endpoint
+    rate_limit_login: str = "10/minute"  # per client IP, on top of the default
+    # Where the counters live: memory:// is per process; use the Redis URL with several
+    # API processes so they share one count.
+    rate_limit_storage_uri: str = "memory://"
+
     # --- secrets ---
     anthropic_api_key: SecretStr | None = None
     jwt_secret: SecretStr = SecretStr("change-me")
@@ -101,8 +124,12 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _no_default_secrets_in_production(self) -> "Settings":
-        if self.app_env == "production" and self.jwt_secret.get_secret_value() == "change-me":
-            raise ValueError("JWT_SECRET must be set to a real secret in production")
+        if self.app_env == "production":
+            secret = self.jwt_secret.get_secret_value()
+            if secret == "change-me":  # noqa: S105 (the known placeholder, rejected here)
+                raise ValueError("JWT_SECRET must be set to a real secret in production")
+            if len(secret) < 32:  # HS256 key: at least 256 bits (RFC 7518 §3.2)
+                raise ValueError("JWT_SECRET must be at least 32 characters in production")
         return self
 
     @model_validator(mode="after")
@@ -110,6 +137,14 @@ class Settings(BaseSettings):
         if self.task_time_limit_s <= self.task_soft_time_limit_s:
             raise ValueError("TASK_TIME_LIMIT_S must be greater than TASK_SOFT_TIME_LIMIT_S")
         return self
+
+    @property
+    def model_cache_dir(self) -> Path:
+        return self.embedding_cache_dir or self.storage_dir / "models"
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
 
     @property
     def max_upload_bytes(self) -> int:

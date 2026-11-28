@@ -1,18 +1,24 @@
-import { Search } from "lucide-react";
 import type { Metadata } from "next";
+import { Suspense } from "react";
 
-import { ComingSoon } from "@/components/site/coming-soon";
+import { RequireAuth } from "@/components/auth/require-auth";
+import { SearchCenter } from "@/components/search/search-center";
+import { PageHeader, PageSkeleton } from "@/components/site/page-shell";
 
 export const metadata: Metadata = { title: "Search" };
 
 export default function SearchPage() {
   return (
-    <ComingSoon
-      icon={Search}
+    <PageHeader
       title="Search"
-      accent="your invoices"
-      description="Find invoices by supplier, number or amount, or ask in plain words and get semantically similar documents."
-      milestone="Day 3"
-    />
+      accent="everything"
+      description="Find text on any page by its words or its meaning, or find invoices by supplier, number, date and amount."
+    >
+      <Suspense fallback={<PageSkeleton />}>
+        <RequireAuth>
+          <SearchCenter />
+        </RequireAuth>
+      </Suspense>
+    </PageHeader>
   );
 }

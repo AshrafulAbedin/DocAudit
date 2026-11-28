@@ -6,9 +6,35 @@ from sqlalchemy import create_engine, inspect, text
 
 pytestmark = pytest.mark.integration
 
-TABLES = {"documents", "pages", "processing_events"}
+TABLES = {
+    "documents",
+    "pages",
+    "processing_events",
+    "users",
+    "upload_batches",
+    "invoices",
+    "line_items",
+    "validation_issues",
+    "corrections",
+    "cross_verifications",
+    "cross_verification_results",
+    "chunks",
+}
 EXTENSIONS = {"vector", "pg_trgm", "citext"}
-ENUM_TYPES = {"file_type", "document_status", "page_method", "event_level"}
+ENUM_TYPES = {
+    "file_type",
+    "document_status",
+    "page_method",
+    "event_level",
+    "user_role",
+    "invoice_status",
+    "extraction_method",
+    "issue_severity",
+    "cross_verification_kind",
+    "cross_verification_status",
+    "match_method",
+    "match_outcome",
+}
 
 
 def _snapshot(url: str) -> tuple[set[str], set[str], set[str]]:

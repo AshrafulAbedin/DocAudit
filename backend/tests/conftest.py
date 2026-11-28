@@ -22,10 +22,16 @@ from sqlalchemy import Engine, create_engine, make_url
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.api.deps import get_current_user
 from app.core.config import Settings
+from app.core.security import hash_password
+from app.db.enums import UserRole
+from app.db.models import User
 from app.db.session import get_db
 from app.main import create_app
 from app.pipeline.ocr.tesseract import OcrUnavailableError, TesseractEngine
+from app.services import processing
+from tests.fakes import FakeEmbedder, FakeLLM, invoice_reply
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 
@@ -58,13 +64,38 @@ def _no_real_llm_calls(request: pytest.FixtureRequest, monkeypatch: pytest.Monke
         monkeypatch.setenv("ANTHROPIC_BASE_URL", "http://127.0.0.1:9")
 
 
+@pytest.fixture(autouse=True)
+def fake_embedder(monkeypatch: pytest.MonkeyPatch) -> FakeEmbedder:
+    """The pipeline's embedding model in every test (no model download)."""
+    embedder = FakeEmbedder()
+    monkeypatch.setattr(processing, "default_embedder", lambda: embedder)
+    return embedder
+
+
+@pytest.fixture(autouse=True)
+def fake_llm(monkeypatch: pytest.MonkeyPatch) -> FakeLLM:
+    """The pipeline's default LLM in every test: answers every call with a correct
+    extraction of the shared fixture invoice (tests/pdf_factory.py INVOICE_TEXT). Tests
+    queue other replies or errors on it (`fake_llm.replies`)."""
+    llm = FakeLLM()
+    llm.default = invoice_reply()
+    monkeypatch.setattr(processing, "default_llm", lambda: llm)
+    return llm
+
+
 # --- app ---------------------------------------------------------------------------------
 
 
 @pytest.fixture
 def settings(tmp_path: Path) -> Settings:
     # `_env_file=None`: tests must not depend on a developer's local .env.
-    return Settings(_env_file=None, app_env="test", storage_dir=tmp_path / "storage")
+    return Settings(
+        _env_file=None,
+        app_env="test",
+        storage_dir=tmp_path / "storage",
+        rate_limit_enabled=False,  # tests that check limits turn it on
+        jwt_secret="test-secret-that-is-at-least-32-bytes-long",
+    )
 
 
 class RecordingQueue:
@@ -72,9 +103,13 @@ class RecordingQueue:
 
     def __init__(self) -> None:
         self.enqueued: list[uuid.UUID] = []
+        self.cross_verifications: list[uuid.UUID] = []
 
     def enqueue_processing(self, document_id: uuid.UUID) -> None:
         self.enqueued.append(document_id)
+
+    def enqueue_cross_verification(self, cross_verification_id: uuid.UUID) -> None:
+        self.cross_verifications.append(cross_verification_id)
 
 
 @pytest.fixture
@@ -83,8 +118,8 @@ def queue() -> RecordingQueue:
 
 
 @pytest.fixture
-def app(settings: Settings, queue: RecordingQueue) -> FastAPI:
-    return create_app(settings, queue=queue)
+def app(settings: Settings, queue: RecordingQueue, fake_embedder: FakeEmbedder) -> FastAPI:
+    return create_app(settings, queue=queue, embedder=fake_embedder)
 
 
 @pytest.fixture
@@ -211,9 +246,32 @@ async def async_db(migrated_engine: Engine) -> AsyncIterator[AsyncSession]:
         await engine.dispose()
 
 
+TEST_PASSWORD = "correct horse battery"
+
+
+async def make_user(
+    db: AsyncSession, role: UserRole = UserRole.ADMIN, email: str | None = None
+) -> User:
+    user = User(
+        id=uuid.uuid4(),
+        email=email or f"{role.value}-{uuid.uuid4().hex[:8]}@example.com",
+        password_hash=hash_password(TEST_PASSWORD),
+        role=role,
+    )
+    db.add(user)
+    await db.commit()
+    return user
+
+
 @pytest.fixture
-async def db_client(app: FastAPI, async_db: AsyncSession) -> AsyncIterator[AsyncClient]:
-    """HTTP client whose requests use `async_db` (so tests can inspect the rows)."""
+async def api_user(async_db: AsyncSession) -> User:
+    """The user `db_client` is logged in as (an admin, stored in the test DB)."""
+    return await make_user(async_db, UserRole.ADMIN, "admin@example.com")
+
+
+@pytest.fixture
+async def anon_client(app: FastAPI, async_db: AsyncSession) -> AsyncIterator[AsyncClient]:
+    """HTTP client on the test DB with no login: for auth tests."""
 
     async def override_get_db() -> AsyncIterator[AsyncSession]:
         yield async_db
@@ -223,3 +281,13 @@ async def db_client(app: FastAPI, async_db: AsyncSession) -> AsyncIterator[Async
     async with AsyncClient(transport=transport, base_url="http://test") as ac:
         yield ac
     app.dependency_overrides.clear()
+
+
+@pytest.fixture
+async def db_client(
+    app: FastAPI, anon_client: AsyncClient, api_user: User
+) -> AsyncIterator[AsyncClient]:
+    """HTTP client whose requests use `async_db` (so tests can inspect the rows), logged in
+    as `api_user`. Override `app.dependency_overrides[get_current_user]` for other roles."""
+    app.dependency_overrides[get_current_user] = lambda: api_user
+    yield anon_client

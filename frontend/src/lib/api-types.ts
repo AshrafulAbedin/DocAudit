@@ -24,7 +24,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/documents": {
+    "/readyz": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Readyz
+         * @description Readiness: the database answers and the queue broker (Redis) is reachable.
+         */
+        get: operations["readyz_readyz_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/login": {
         parameters: {
             query?: never;
             header?: never;
@@ -34,6 +54,47 @@ export interface paths {
         get?: never;
         put?: never;
         /**
+         * Log in
+         * @description Returns a bearer token for `Authorization: Bearer <token>`.
+         */
+        post: operations["login_api_v1_auth_login_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The logged-in user */
+        get: operations["me_api_v1_auth_me_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List documents
+         * @description Newest first. `status` and `file_type` can be repeated (?status=failed&status=queued).
+         */
+        get: operations["list_documents_api_v1_documents_get"];
+        put?: never;
+        /**
          * Upload one or more documents for processing
          * @description Accepts the valid files (status `queued`, sent to the workers) and lists the rejected
          *     ones with a reason.
@@ -41,6 +102,316 @@ export interface paths {
          *     Returns 202 if at least one file was accepted; an error if none was.
          */
         post: operations["upload_documents_api_v1_documents_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/{document_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Document status and progress */
+        get: operations["get_document_api_v1_documents__document_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/{document_id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Processing history (use /events/stream for live progress) */
+        get: operations["document_events_api_v1_documents__document_id__events_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/{document_id}/events/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Live progress (Server-Sent Events)
+         * @description Events `processing` (one per processing event), `status` (status/progress changed)
+         *     and `done` (finished: completed, needs_review or failed). Send the bearer token in the
+         *     Authorization header (read the stream with fetch, not EventSource).
+         */
+        get: operations["document_event_stream_api_v1_documents__document_id__events_stream_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/{document_id}/results": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Invoices, line items and validation issues */
+        get: operations["document_results_api_v1_documents__document_id__results_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/{document_id}/pages/{page_no}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Page text */
+        get: operations["document_page_api_v1_documents__document_id__pages__page_no__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/{document_id}/pages/{page_no}/image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Page preview image (PNG) */
+        get: operations["document_page_image_api_v1_documents__document_id__pages__page_no__image_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/{document_id}/reprocess": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Process a document again
+         * @description 409 while it is still processing, or when its invoices have manual corrections
+         *     (send `force: true` to discard them).
+         */
+        post: operations["reprocess_document_api_v1_documents__document_id__reprocess_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invoices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Find invoices */
+        get: operations["list_invoices_api_v1_invoices_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invoices/{invoice_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Invoice detail */
+        get: operations["get_invoice_api_v1_invoices__invoice_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Correct an invoice (send its version in If-Match)
+         * @description 428 without If-Match, 412 if someone else changed it meanwhile, 422 for a value that
+         *     can't be used. Each changed field gets an audit row; the rules run again.
+         */
+        patch: operations["correct_invoice_api_v1_invoices__invoice_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/invoices/{invoice_id}/corrections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Audit trail of manual corrections */
+        get: operations["invoice_corrections_api_v1_invoices__invoice_id__corrections_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/validation-issues/{issue_id}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark an issue as checked */
+        post: operations["resolve_issue_api_v1_validation_issues__issue_id__resolve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/export/invoices.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Invoices as CSV (same filters as /invoices) */
+        get: operations["export_invoices_api_v1_export_invoices_csv_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/jobs/reprocess-failed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retry failed documents (at most 500 per call) */
+        post: operations["reprocess_failed_api_v1_jobs_reprocess_failed_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cross-verifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Compare the invoices of two documents
+         * @description Runs in the background: poll GET /cross-verifications/{id} until `completed`.
+         */
+        post: operations["create_cross_verification_api_v1_cross_verifications_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cross-verifications/{cv_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Matched and mismatched invoices with field differences */
+        get: operations["get_cross_verification_api_v1_cross_verifications__cv_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Dashboard counters */
+        get: operations["get_stats_api_v1_stats_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search document text (keyword, semantic or hybrid)
+         * @description keyword: words and phrases (`"total due"`, `-draft`, `or`). semantic: by meaning
+         *     ("office paper" finds "A4 Paper (box)"). hybrid: both, fused by rank.
+         */
+        get: operations["search_api_v1_search_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -58,6 +429,177 @@ export interface components {
              * @description PDF, JPG, PNG, TIFF, XLSX, XLS or CSV. Type is checked by content.
              */
             files: string[];
+        };
+        /** CorrectionOut */
+        CorrectionOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Invoice Id
+             * Format: uuid
+             */
+            invoice_id: string;
+            /** Field Path */
+            field_path: string;
+            /** Old Value */
+            old_value: unknown;
+            /** New Value */
+            new_value: unknown;
+            /** Reason */
+            reason: string | null;
+            /** User Id */
+            user_id: string | null;
+            /** Invoice Version */
+            invoice_version: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /**
+         * CrossVerificationKind
+         * @description "pdf" = any page document (PDF, scan, photo); "excel" = any spreadsheet (XLSX, XLS,
+         *     CSV). Names as in DESIGN.md.
+         * @enum {string}
+         */
+        CrossVerificationKind: "pdf_pdf" | "pdf_excel" | "excel_excel";
+        /** CrossVerificationOut */
+        CrossVerificationOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Left Document Id
+             * Format: uuid
+             */
+            left_document_id: string;
+            /**
+             * Right Document Id
+             * Format: uuid
+             */
+            right_document_id: string;
+            kind: components["schemas"]["CrossVerificationKind"];
+            status: components["schemas"]["CrossVerificationStatus"];
+            /** Summary */
+            summary: {
+                [key: string]: unknown;
+            };
+            /** Created By */
+            created_by: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Completed At */
+            completed_at: string | null;
+            /**
+             * Results
+             * @default []
+             */
+            results: components["schemas"]["CrossVerificationResultOut"][];
+        };
+        /** CrossVerificationRequest */
+        CrossVerificationRequest: {
+            /**
+             * Left Document Id
+             * Format: uuid
+             */
+            left_document_id: string;
+            /**
+             * Right Document Id
+             * Format: uuid
+             */
+            right_document_id: string;
+        };
+        /** CrossVerificationResultOut */
+        CrossVerificationResultOut: {
+            /** Position */
+            position: number;
+            outcome: components["schemas"]["MatchOutcome"];
+            match_method: components["schemas"]["MatchMethod"] | null;
+            left_invoice: components["schemas"]["InvoiceSummary"] | null;
+            right_invoice: components["schemas"]["InvoiceSummary"] | null;
+            /** Diffs */
+            diffs: {
+                [key: string]: unknown;
+            }[];
+        };
+        /**
+         * CrossVerificationStatus
+         * @enum {string}
+         */
+        CrossVerificationStatus: "pending" | "completed" | "failed";
+        /** DocumentOut */
+        DocumentOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Batch Id */
+            batch_id: string | null;
+            /** Original Filename */
+            original_filename: string;
+            file_type: components["schemas"]["FileType"];
+            /** Mime Type */
+            mime_type: string;
+            /** Size Bytes */
+            size_bytes: number;
+            /** Sha256 */
+            sha256: string;
+            status: components["schemas"]["DocumentStatus"];
+            /** Error Code */
+            error_code: string | null;
+            /** Error Message */
+            error_message: string | null;
+            /** Page Count */
+            page_count: number | null;
+            /** Pages Done */
+            pages_done: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Completed At */
+            completed_at: string | null;
+            /**
+             * Invoice Count
+             * @default 0
+             */
+            invoice_count: number;
+            /**
+             * Needs Review Count
+             * @default 0
+             */
+            needs_review_count: number;
+            /**
+             * Progress
+             * @description 0-100: pages read so far (extraction counts as the last step).
+             */
+            readonly progress: number;
+        };
+        /** DocumentResults */
+        DocumentResults: {
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /** Invoices */
+            invoices: components["schemas"]["InvoiceOut"][];
         };
         /**
          * DocumentStatus
@@ -84,10 +626,323 @@ export interface components {
             error: components["schemas"]["ErrorDetail"];
         };
         /**
+         * EventLevel
+         * @enum {string}
+         */
+        EventLevel: "info" | "warn" | "error";
+        /** EventOut */
+        EventOut: {
+            /** Id */
+            id: number;
+            /** Stage */
+            stage: string;
+            level: components["schemas"]["EventLevel"];
+            /** Message */
+            message: string;
+            /** Meta */
+            meta: {
+                [key: string]: unknown;
+            };
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /**
+         * ExtractionMethod
+         * @enum {string}
+         */
+        ExtractionMethod: "llm" | "rules" | "spreadsheet" | "manual";
+        /**
          * FileType
          * @enum {string}
          */
         FileType: "pdf" | "image" | "tiff" | "xlsx" | "xls" | "csv";
+        /** HTTPValidationError */
+        HTTPValidationError: {
+            /** Detail */
+            detail?: components["schemas"]["ValidationError"][];
+        };
+        /** InvoiceOut */
+        InvoiceOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /** Seq */
+            seq: number;
+            /** Invoice Number */
+            invoice_number: string | null;
+            /** Invoice Date */
+            invoice_date: string | null;
+            /** Supplier Name */
+            supplier_name: string | null;
+            /** Customer Name */
+            customer_name: string | null;
+            /** Total */
+            total: string | null;
+            /** Currency */
+            currency: string | null;
+            status: components["schemas"]["InvoiceStatus"];
+            /** Version */
+            version: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Page Start */
+            page_start: number | null;
+            /** Page End */
+            page_end: number | null;
+            /** Source Sheet */
+            source_sheet: string | null;
+            /** Source Row */
+            source_row: number | null;
+            /** Subtotal */
+            subtotal: string | null;
+            /** Tax */
+            tax: string | null;
+            /** Discount */
+            discount: string | null;
+            /** Shipping */
+            shipping: string | null;
+            /** Raw Values */
+            raw_values: {
+                [key: string]: unknown;
+            };
+            /** Field Confidence */
+            field_confidence: {
+                [key: string]: unknown;
+            };
+            /** Evidence */
+            evidence: {
+                [key: string]: unknown;
+            };
+            extraction_method: components["schemas"]["ExtractionMethod"];
+            /** Model Name */
+            model_name: string | null;
+            /** Prompt Version */
+            prompt_version: string | null;
+            /** Warnings */
+            warnings: string[];
+            /** Line Items */
+            line_items: components["schemas"]["LineItemOut"][];
+            /** Issues */
+            issues: components["schemas"]["IssueOut"][];
+        };
+        /**
+         * InvoicePatch
+         * @description A manual correction. `changes` maps field paths to new values: "total": "1150.00",
+         *     "invoice_date": "2026-03-14", "line_items[2].amount": "245.00", "customer_name": null.
+         *     Money and quantities are strings ("1150.00"), dates ISO (YYYY-MM-DD), currency an
+         *     ISO-4217 code. Send the invoice's `version` in the If-Match header.
+         */
+        InvoicePatch: {
+            /** Changes */
+            changes?: {
+                [key: string]: string | null;
+            };
+            /** Reason */
+            reason?: string | null;
+            /**
+             * Status
+             * @description Mark the invoice as checked (or rejected)
+             */
+            status?: ("reviewed" | "rejected") | null;
+        };
+        /**
+         * InvoiceStatus
+         * @enum {string}
+         */
+        InvoiceStatus: "ok" | "needs_review" | "reviewed" | "rejected";
+        /**
+         * InvoiceSummary
+         * @description A row of the invoice list.
+         */
+        InvoiceSummary: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /** Seq */
+            seq: number;
+            /** Invoice Number */
+            invoice_number: string | null;
+            /** Invoice Date */
+            invoice_date: string | null;
+            /** Supplier Name */
+            supplier_name: string | null;
+            /** Customer Name */
+            customer_name: string | null;
+            /** Total */
+            total: string | null;
+            /** Currency */
+            currency: string | null;
+            status: components["schemas"]["InvoiceStatus"];
+            /** Version */
+            version: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** IssueOut */
+        IssueOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Invoice Id
+             * Format: uuid
+             */
+            invoice_id: string;
+            /** Rule Code */
+            rule_code: string;
+            severity: components["schemas"]["IssueSeverity"];
+            /** Field */
+            field: string | null;
+            /** Message */
+            message: string;
+            /** Expected */
+            expected: string | null;
+            /** Actual */
+            actual: string | null;
+            /** Details */
+            details: {
+                [key: string]: unknown;
+            };
+            /** Resolved */
+            resolved: boolean;
+            /** Resolved By */
+            resolved_by: string | null;
+            /** Resolved At */
+            resolved_at: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /**
+         * IssueSeverity
+         * @enum {string}
+         */
+        IssueSeverity: "error" | "warning" | "info";
+        /** LineItemOut */
+        LineItemOut: {
+            /** Line No */
+            line_no: number;
+            /** Description */
+            description: string | null;
+            /** Quantity */
+            quantity: string | null;
+            /** Unit Price */
+            unit_price: string | null;
+            /** Amount */
+            amount: string | null;
+            /** Raw Values */
+            raw_values: {
+                [key: string]: unknown;
+            };
+            /** Confidence */
+            confidence: string | null;
+            /** Evidence */
+            evidence: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /** LoginRequest */
+        LoginRequest: {
+            /** Email */
+            email: string;
+            /** Password */
+            password: string;
+        };
+        /**
+         * MatchMethod
+         * @enum {string}
+         */
+        MatchMethod: "exact_key" | "fuzzy";
+        /**
+         * MatchOutcome
+         * @enum {string}
+         */
+        MatchOutcome: "matched" | "mismatched" | "missing_left" | "missing_right";
+        /**
+         * PageMethod
+         * @enum {string}
+         */
+        PageMethod: "text_layer" | "ocr" | "spreadsheet";
+        /** PageOut */
+        PageOut: {
+            /** Page No */
+            page_no: number;
+            /** Sheet Name */
+            sheet_name: string | null;
+            method: components["schemas"]["PageMethod"];
+            /** Text */
+            text: string;
+            /** Ocr Confidence */
+            ocr_confidence: string | null;
+            /** Preprocess */
+            preprocess: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Has Image
+             * @default false
+             */
+            has_image: boolean;
+        };
+        /** Page[DocumentOut] */
+        Page_DocumentOut_: {
+            /** Items */
+            items: components["schemas"]["DocumentOut"][];
+            /** Total */
+            total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+        };
+        /** Page[InvoiceSummary] */
+        Page_InvoiceSummary_: {
+            /** Items */
+            items: components["schemas"]["InvoiceSummary"][];
+            /** Total */
+            total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+        };
         /** RejectedUpload */
         RejectedUpload: {
             /** Filename */
@@ -97,8 +952,99 @@ export interface components {
             /** Message */
             message: string;
         };
+        /** ReprocessFailedRequest */
+        ReprocessFailedRequest: {
+            /**
+             * Error Code
+             * @description Only documents failed with this code
+             */
+            error_code?: string | null;
+        };
+        /** ReprocessRequest */
+        ReprocessRequest: {
+            /**
+             * From Stage
+             * @description ingest: read the file again (text layer / OCR); extract: keep the pages, run extraction and validation again
+             * @default ingest
+             * @enum {string}
+             */
+            from_stage: "ingest" | "extract";
+            /**
+             * Force
+             * @description Also when invoices have manual corrections (they are lost)
+             * @default false
+             */
+            force: boolean;
+        };
+        /** ReprocessResult */
+        ReprocessResult: {
+            /** Document Ids */
+            document_ids: string[];
+        };
+        /** ResolveRequest */
+        ResolveRequest: {
+            /** Note */
+            note?: string | null;
+        };
+        /** SearchHit */
+        SearchHit: {
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /** Original Filename */
+            original_filename: string;
+            /** Page No */
+            page_no: number;
+            /** Invoice Id */
+            invoice_id: string | null;
+            /** Score */
+            score: number;
+            /** Snippet */
+            snippet: string;
+            /**
+             * Highlights
+             * @description [start, end) offsets of the matched words in `snippet` (keyword hits)
+             */
+            highlights: [
+                number,
+                number
+            ][];
+            /** Sources */
+            sources: ("keyword" | "semantic")[];
+        };
+        /** SearchResponse */
+        SearchResponse: {
+            /** Query */
+            query: string;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "keyword" | "semantic" | "hybrid";
+            /** Semantic Available */
+            semantic_available: boolean;
+            /** Hits */
+            hits: components["schemas"]["SearchHit"][];
+        };
+        /** TokenResponse */
+        TokenResponse: {
+            /** Access Token */
+            access_token: string;
+            /**
+             * Token Type
+             * @default bearer
+             */
+            token_type: string;
+            /** Expires In */
+            expires_in: number;
+            user: components["schemas"]["UserOut"];
+        };
         /** UploadResponse */
         UploadResponse: {
+            /** Batch Id */
+            batch_id: string | null;
             /** Documents */
             documents: components["schemas"]["UploadedDocument"][];
             /** Rejected */
@@ -129,6 +1075,37 @@ export interface components {
             /** Duplicate Of */
             duplicate_of?: string | null;
         };
+        /** UserOut */
+        UserOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Email */
+            email: string;
+            role: components["schemas"]["UserRole"];
+        };
+        /**
+         * UserRole
+         * @description viewer: read only. reviewer: + correct invoices, resolve issues, reprocess.
+         *     admin: + manage users.
+         * @enum {string}
+         */
+        UserRole: "admin" | "reviewer" | "viewer";
+        /** ValidationError */
+        ValidationError: {
+            /** Location */
+            loc: (string | number)[];
+            /** Message */
+            msg: string;
+            /** Error Type */
+            type: string;
+            /** Input */
+            input?: unknown;
+            /** Context */
+            ctx?: Record<string, never>;
+        };
     };
     responses: never;
     parameters: never;
@@ -156,6 +1133,144 @@ export interface operations {
                     "application/json": {
                         [key: string]: string;
                     };
+                };
+            };
+        };
+    };
+    readyz_readyz_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description A dependency is down */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    login_api_v1_auth_login_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoginRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenResponse"];
+                };
+            };
+            /** @description INVALID_CREDENTIALS */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description RATE_LIMITED */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    me_api_v1_auth_me_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserOut"];
+                };
+            };
+        };
+    };
+    list_documents_api_v1_documents_get: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["DocumentStatus"][];
+                file_type?: components["schemas"]["FileType"][];
+                created_from?: string | null;
+                created_to?: string | null;
+                needs_review?: boolean | null;
+                /** @description In the file name */
+                q?: string | null;
+                batch_id?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_DocumentOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -207,6 +1322,617 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_document_api_v1_documents__document_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    document_events_api_v1_documents__document_id__events_get: {
+        parameters: {
+            query?: {
+                /** @description Only events after this id */
+                after_id?: number | null;
+            };
+            header?: never;
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    document_event_stream_api_v1_documents__document_id__events_stream_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Last-Event-ID"?: number | null;
+            };
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    document_results_api_v1_documents__document_id__results_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentResults"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    document_page_api_v1_documents__document_id__pages__page_no__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: string;
+                page_no: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    document_page_image_api_v1_documents__document_id__pages__page_no__image_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: string;
+                page_no: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reprocess_document_api_v1_documents__document_id__reprocess_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ReprocessRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_invoices_api_v1_invoices_get: {
+        parameters: {
+            query?: {
+                /** @description Name, typos allowed */
+                supplier?: string | null;
+                /** @description Part of the number */
+                number?: string | null;
+                /** @description Words in number/supplier/customer */
+                q?: string | null;
+                date_from?: string | null;
+                date_to?: string | null;
+                amount_min?: number | string | null;
+                amount_max?: number | string | null;
+                currency?: string | null;
+                status?: components["schemas"]["InvoiceStatus"][];
+                document_id?: string | null;
+                /** @description Has this open issue */
+                rule_code?: string | null;
+                /** @description Field, - for descending: -invoice_date */
+                sort?: string;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_InvoiceSummary_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_invoice_api_v1_invoices__invoice_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invoice_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    correct_invoice_api_v1_invoices__invoice_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The invoice version you edited */
+                "if-match"?: string | null;
+            };
+            path: {
+                invoice_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvoicePatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    invoice_corrections_api_v1_invoices__invoice_id__corrections_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invoice_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorrectionOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resolve_issue_api_v1_validation_issues__issue_id__resolve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                issue_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ResolveRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_invoices_api_v1_export_invoices_csv_get: {
+        parameters: {
+            query?: {
+                /** @description Name, typos allowed */
+                supplier?: string | null;
+                /** @description Part of the number */
+                number?: string | null;
+                /** @description Words in number/supplier/customer */
+                q?: string | null;
+                date_from?: string | null;
+                date_to?: string | null;
+                amount_min?: number | string | null;
+                amount_max?: number | string | null;
+                currency?: string | null;
+                status?: components["schemas"]["InvoiceStatus"][];
+                document_id?: string | null;
+                /** @description Has this open issue */
+                rule_code?: string | null;
+                /** @description Field, - for descending: -invoice_date */
+                sort?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reprocess_failed_api_v1_jobs_reprocess_failed_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ReprocessFailedRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReprocessResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_cross_verification_api_v1_cross_verifications_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CrossVerificationRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CrossVerificationOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_cross_verification_api_v1_cross_verifications__cv_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cv_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CrossVerificationOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_stats_api_v1_stats_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    search_api_v1_search_get: {
+        parameters: {
+            query: {
+                q: string;
+                mode?: "keyword" | "semantic" | "hybrid";
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

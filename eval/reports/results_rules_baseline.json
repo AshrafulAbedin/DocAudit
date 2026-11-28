@@ -1,0 +1,168 @@
+{
+ "run_at": "2026-11-28T05:26:32+00:00",
+ "extractor": "rules baseline (no LLM)",
+ "environment": {
+  "os": "Windows-11-10.0.26300-SP0",
+  "cpu": "Intel64 Family 6 Model 154 Stepping 3, GenuineIntel",
+  "cpus": 16,
+  "python": "3.12.13",
+  "tesseract": "5.4.0.20240606"
+ },
+ "dataset": {
+  "seed": 7,
+  "files": 71,
+  "invoices": 96
+ },
+ "documents": {
+  "expected_outcome_rate": 1.0,
+  "processed": 67,
+  "failed_by_code": {
+   "CORRUPTED_FILE": 1,
+   "ENCRYPTED_PDF": 1,
+   "EMPTY_FILE": 1,
+   "UNSUPPORTED_TYPE": 1
+  },
+  "wrong_outcome": []
+ },
+ "invoices": {
+  "expected": 96,
+  "found": 96,
+  "matched": 96
+ },
+ "fields": {
+  "invoice_number": {
+   "accuracy": 1.0,
+   "correct": 96,
+   "correct_null": 0,
+   "wrong": 0,
+   "missed": 0,
+   "hallucinated": 0
+  },
+  "invoice_date": {
+   "accuracy": 1.0,
+   "correct": 96,
+   "correct_null": 0,
+   "wrong": 0,
+   "missed": 0,
+   "hallucinated": 0
+  },
+  "supplier_name": {
+   "accuracy": 1.0,
+   "correct": 96,
+   "correct_null": 0,
+   "wrong": 0,
+   "missed": 0,
+   "hallucinated": 0
+  },
+  "customer_name": {
+   "accuracy": 1.0,
+   "correct": 58,
+   "correct_null": 38,
+   "wrong": 0,
+   "missed": 0,
+   "hallucinated": 0
+  },
+  "subtotal": {
+   "accuracy": 1.0,
+   "correct": 76,
+   "correct_null": 20,
+   "wrong": 0,
+   "missed": 0,
+   "hallucinated": 0
+  },
+  "tax": {
+   "accuracy": 1.0,
+   "correct": 54,
+   "correct_null": 42,
+   "wrong": 0,
+   "missed": 0,
+   "hallucinated": 0
+  },
+  "discount": {
+   "accuracy": 1.0,
+   "correct": 10,
+   "correct_null": 86,
+   "wrong": 0,
+   "missed": 0,
+   "hallucinated": 0
+  },
+  "shipping": {
+   "accuracy": 1.0,
+   "correct": 18,
+   "correct_null": 78,
+   "wrong": 0,
+   "missed": 0,
+   "hallucinated": 0
+  },
+  "total": {
+   "accuracy": 0.96875,
+   "correct": 93,
+   "correct_null": 0,
+   "wrong": 0,
+   "missed": 3,
+   "hallucinated": 0
+  },
+  "currency": {
+   "accuracy": 0.96875,
+   "correct": 93,
+   "correct_null": 0,
+   "wrong": 0,
+   "missed": 3,
+   "hallucinated": 0
+  }
+ },
+ "overall_field_accuracy": 0.99375,
+ "hallucination_rate": 0.0,
+ "miss_rate": 0.008620689655172414,
+ "line_items": {
+  "precision": 1.0,
+  "recall": 1.0,
+  "f1": 1.0,
+  "tp": 232,
+  "fp": 0,
+  "fn": 0
+ },
+ "validation": {
+  "TOTAL_MISMATCH": {
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "tp": 6,
+   "fp": 0,
+   "fn": 0
+  },
+  "LINE_AMOUNT_MISMATCH": {
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "tp": 3,
+   "fp": 0,
+   "fn": 0
+  },
+  "DUPLICATE_INVOICE": {
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "tp": 13,
+   "fp": 0,
+   "fn": 0
+  }
+ },
+ "timing_s": {
+  "document_p50": 0.28332240000599995,
+  "document_p95": 4.658313549996819,
+  "per_page_text_p50": 0.24047089999658056,
+  "per_page_ocr_p50": 3.3511744499992346,
+  "per_page_ocr_p95": 6.16122108000418,
+  "pages_per_minute": 51.01162916687645,
+  "total": 91.74378620000789
+ },
+ "llm": {
+  "input_tokens": 0,
+  "output_tokens": 0,
+  "cache_read_input_tokens": 0,
+  "cache_creation_input_tokens": 0,
+  "estimated_cost_usd": null,
+  "cost_per_invoice_usd": null
+ }
+}

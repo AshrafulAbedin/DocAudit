@@ -1,4 +1,6 @@
 import {
+  ArrowLeftRight,
+  ChartColumn,
   ClipboardCheck,
   CloudUpload,
   FileStack,
@@ -15,6 +17,8 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { href: "/documents", label: "Documents", icon: FileStack },
   { href: "/review", label: "Review", icon: ClipboardCheck },
   { href: "/search", label: "Search", icon: Search },
+  { href: "/compare", label: "Compare", icon: ArrowLeftRight },
+  { href: "/dashboard", label: "Dashboard", icon: ChartColumn },
 ];
 
 export function isActive(pathname: string, href: string): boolean {

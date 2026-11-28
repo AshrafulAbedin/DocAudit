@@ -26,6 +26,19 @@ class ErrorCode(StrEnum):
     TOO_MANY_FILES = "TOO_MANY_FILES"
     UPLOAD_REJECTED = "UPLOAD_REJECTED"  # several files rejected for different reasons
     REQUEST_TOO_LARGE = "REQUEST_TOO_LARGE"
+    # auth
+    UNAUTHORIZED = "UNAUTHORIZED"  # no / invalid / expired token
+    INVALID_CREDENTIALS = "INVALID_CREDENTIALS"
+    FORBIDDEN = "FORBIDDEN"  # role too low
+    RATE_LIMITED = "RATE_LIMITED"
+    # resources
+    DOCUMENT_NOT_READY = "DOCUMENT_NOT_READY"
+    SAME_DOCUMENT = "SAME_DOCUMENT"
+    HAS_CORRECTIONS = "HAS_CORRECTIONS"  # reprocessing would discard manual corrections
+    NOT_REPROCESSABLE = "NOT_REPROCESSABLE"
+    PRECONDITION_REQUIRED = "PRECONDITION_REQUIRED"  # PATCH without If-Match
+    VERSION_CONFLICT = "VERSION_CONFLICT"  # If-Match is not the current version
+    INVALID_FIELD = "INVALID_FIELD"
     # generic HTTP
     NOT_FOUND = "NOT_FOUND"
     METHOD_NOT_ALLOWED = "METHOD_NOT_ALLOWED"
@@ -43,12 +56,14 @@ class AppError(Exception):
         *,
         status_code: int = HTTPStatus.BAD_REQUEST,
         details: dict[str, Any] | None = None,
+        headers: dict[str, str] | None = None,
     ) -> None:
         super().__init__(message)
         self.code = code
         self.message = message
         self.status_code = status_code
         self.details = details or {}
+        self.headers = headers or {}
 
 
 def error_response(
@@ -67,7 +82,9 @@ _HTTP_STATUS_CODES = {
 
 async def _app_error_handler(_: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, AppError)  # noqa: S101 (registered for AppError only)
-    return error_response(exc.status_code, exc.code, exc.message, exc.details)
+    response = error_response(exc.status_code, exc.code, exc.message, exc.details)
+    response.headers.update(exc.headers)
+    return response
 
 
 async def _http_error_handler(_: Request, exc: Exception) -> JSONResponse:

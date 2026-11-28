@@ -66,7 +66,12 @@ def test_production_rejects_default_jwt_secret() -> None:
         make_settings(app_env="production")
 
 
+def test_production_rejects_a_short_jwt_secret() -> None:
+    with pytest.raises(ValidationError, match="at least 32"):
+        make_settings(app_env="production", jwt_secret="a-real-but-short-secret")
+
+
 def test_production_accepts_real_jwt_secret() -> None:
-    settings = make_settings(app_env="production", jwt_secret="a-real-secret")
+    settings = make_settings(app_env="production", jwt_secret="x" * 48)
 
     assert settings.app_env == "production"

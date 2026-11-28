@@ -95,6 +95,21 @@ def events(factory: sessionmaker[Session], document_id: uuid.UUID) -> list[Proce
         return list(session.scalars(query.order_by(ProcessingEvent.id)))
 
 
+def last_event(
+    factory: sessionmaker[Session], document_id: uuid.UUID, stage: str
+) -> ProcessingEvent:
+    return [event for event in events(factory, document_id) if event.stage == stage][-1]
+
+
+# Every document that is ingested then goes through extraction and validation.
+EXTRACTION_EVENTS = (
+    ("extract", "extraction started"),
+    ("extract", "extraction finished"),
+    ("validate", "validation finished"),
+    ("index", "search index built"),
+)
+
+
 def stored_pages(factory: sessionmaker[Session], document_id: uuid.UUID) -> list[Page]:
     with factory() as session:
         query = select(Page).where(Page.document_id == document_id).order_by(Page.page_no)
@@ -120,6 +135,7 @@ def test_queued_document_is_completed(
     assert stages == [
         ("ingest", "processing started"),
         ("pdf_text", "text layer extracted"),
+        *EXTRACTION_EVENTS,
         ("pipeline", "processing completed"),
     ]
     assert events(db_sessionmaker, doc_id)[-1].meta["duration_ms"] >= 0
@@ -342,9 +358,10 @@ def test_scanned_pdf_pages_are_ocred(
         ("pdf_text", "text layer extracted"),
         ("ocr", "ocr started"),
         ("ocr", "ocr completed"),
+        *EXTRACTION_EVENTS,
         ("pipeline", "processing completed"),
     ]
-    ocr_done = events(db_sessionmaker, doc_id)[3]
+    ocr_done = last_event(db_sessionmaker, doc_id, "ocr")
     assert ocr_done.level is EventLevel.INFO
     assert ocr_done.meta == {
         "ocr_pages": 2,
@@ -389,7 +406,7 @@ def test_ocr_failure_on_one_page_keeps_the_rest(
     assert stored[1].text == ""
     assert stored[1].preprocess == {"ocr_reason": "little_text", "ocr_error": "timeout"}
     assert load(db_sessionmaker, doc_id).pages_done == 3
-    ocr_done = events(db_sessionmaker, doc_id)[-2]
+    ocr_done = last_event(db_sessionmaker, doc_id, "ocr")
     assert ocr_done.level is EventLevel.WARN
     assert ocr_done.meta["failed_pages"] == 1
 
@@ -402,7 +419,7 @@ def test_low_confidence_pages_are_listed(
 
     processing.process_document(doc_id, db_sessionmaker, storage=storage)
 
-    ocr_done = events(db_sessionmaker, doc_id)[-2]
+    ocr_done = last_event(db_sessionmaker, doc_id, "ocr")
     assert ocr_done.level is EventLevel.WARN
     assert ocr_done.meta["low_confidence_pages"] == [2]
     assert ocr_done.meta["mean_confidence"] == 66.25
@@ -467,8 +484,15 @@ def test_image_is_ocred_into_one_page(
         ("ingest", "processing started"),
         ("ocr", "ocr started"),
         ("ocr", "ocr completed"),
+        ("extract", "extraction started"),
+        ("extract", "extraction finished"),
+        # The fake OCR text isn't the fixture invoice the fake LLM describes: the evidence
+        # check removes every value, so nothing is saved and the document goes to review.
+        ("validate", "no invoice found in the document"),
+        ("index", "search index built"),
         ("pipeline", "processing completed"),
     ]
+    assert doc.status is DocumentStatus.NEEDS_REVIEW
 
 
 def test_multi_frame_tiff_gives_one_page_per_frame(
@@ -658,6 +682,7 @@ def test_workbook_sheets_become_pages(
     assert stages == [
         ("ingest", "processing started"),
         ("spreadsheet", "spreadsheet parsed"),
+        *EXTRACTION_EVENTS,
         ("pipeline", "processing completed"),
     ]
     parsed = events(db_sessionmaker, doc_id)[1]

@@ -2,9 +2,15 @@
 
 Sync code (runs in workers). The task in `workers/tasks.py` is a thin wrapper around this.
 
+Stages: ingest (pages: text layer / OCR / sheets) -> extract + validate (services/invoices.py).
+
 Rules applied here (AGENTS.md):
   6. Never crash on bad input: errors end as status=failed + error_code + an event row.
   7. Idempotent: a re-delivered message for a finished document does nothing.
+
+LLM errors: retryable ones (rate limit, timeout, overload) raise `RetryLater`; the task puts
+the message back with a delay, and the next run resumes at extraction (the pages are kept,
+OCR doesn't run again). Others fail the document with LLM_FAILED and the reason code.
 """
 
 import enum
@@ -12,6 +18,8 @@ import logging
 import time
 import uuid
 from datetime import UTC, datetime
+from functools import lru_cache
+from typing import Any
 
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
@@ -21,8 +29,18 @@ from app.core.logging import log_stage
 from app.db.enums import DocumentErrorCode, DocumentStatus, EventLevel
 from app.db.models import Document
 from app.db.session import SessionFactory, session_scope
+from app.pipeline.extract.llm_client import (
+    LLMClient,
+    LLMConfigError,
+    LLMError,
+    LLMRateLimitError,
+    get_llm_client,
+)
 from app.pipeline.ingest.errors import FileMissingError, IngestError
 from app.pipeline.ocr.tesseract import OcrEngine, TesseractEngine
+from app.pipeline.search.embeddings import Embedder, FastEmbedder
+from app.services import invoices as invoice_stage
+from app.services import search as search_index
 from app.services.events import new_event
 from app.services.ingest import INGEST_STAGE, ingest_file
 from app.services.storage import LocalStorage
@@ -52,13 +70,43 @@ MAX_PROCESSING_ATTEMPTS = 5
 
 
 class Outcome(enum.StrEnum):
-    COMPLETED = "completed"
+    COMPLETED = "completed"  # the pipeline ran to the end (status completed or needs_review)
     FAILED = "failed"
     SKIPPED = "skipped"
 
 
+# The document is ingested; extraction failed for a reason that may pass. Not a failure.
+RESUMABLE_STATUSES = frozenset({DocumentStatus.EXTRACTING, DocumentStatus.VALIDATING})
+LLM_RETRY_DELAY_S = 30.0  # when the API gives no retry-after
+
+
+class RetryLater(Exception):
+    """The LLM is temporarily unavailable: run the task again in `countdown` seconds."""
+
+    def __init__(self, countdown: float, reason: str) -> None:
+        super().__init__(reason)
+        self.countdown = countdown
+        self.reason = reason
+
+
 def default_storage() -> LocalStorage:
     return LocalStorage(get_settings().storage_dir)
+
+
+def default_llm() -> LLMClient | None:
+    """The configured LLM, or None (spreadsheets still work; page documents fail clearly)."""
+    try:
+        return get_llm_client()
+    except LLMConfigError:
+        return None
+
+
+@lru_cache
+def default_embedder() -> Embedder | None:
+    """One model per worker process (loading it takes seconds); None when semantic search
+    is switched off."""
+    settings = get_settings()
+    return FastEmbedder(settings.model_cache_dir) if settings.semantic_search_enabled else None
 
 
 def default_ocr_engine() -> OcrEngine:
@@ -76,6 +124,7 @@ def process_document(
     *,
     storage: LocalStorage | None = None,
     ocr: OcrEngine | None = None,
+    llm: LLMClient | None = None,
     passthrough: tuple[type[BaseException], ...] = (),
 ) -> Outcome:
     """Run the pipeline for one document.
@@ -86,6 +135,7 @@ def process_document(
     started = time.perf_counter()
     storage = storage or default_storage()
     ocr = ocr or default_ocr_engine()
+    settings = get_settings()
 
     with session_scope(factory) as session:
         doc = session.get(Document, document_id, with_for_update=True)
@@ -107,16 +157,40 @@ def process_document(
                 "Processing was interrupted too many times (the file may crash the processor)",
             )
             return Outcome.FAILED
-        doc.status = DocumentStatus.INGESTING
+        resume = doc.status in RESUMABLE_STATUSES and doc.pages_done == doc.page_count
         doc.error_code = None
         doc.error_message = None
-        session.add(new_event(document_id, INGEST_STAGE, "processing started"))
+        if resume:
+            session.add(new_event(document_id, INGEST_STAGE, "resuming at extraction"))
+        else:
+            doc.status = DocumentStatus.INGESTING
+            session.add(new_event(document_id, INGEST_STAGE, "processing started"))
 
     try:
-        with log_stage(logger, INGEST_STAGE):
-            _run_stages(document_id, factory, storage, ocr)
+        if not resume:
+            with log_stage(logger, INGEST_STAGE):
+                _run_stages(document_id, factory, storage, ocr)
+        with log_stage(logger, invoice_stage.EXTRACT_STAGE):
+            result = invoice_stage.extract_and_validate(
+                document_id,
+                factory,
+                llm if llm is not None else default_llm(),
+                date_order=settings.date_order_default,
+            )
     except RETRYABLE_ERRORS:
         raise  # the task retries with backoff
+    except LLMError as exc:
+        if exc.retryable:
+            delay = exc.retry_after_s if isinstance(exc, LLMRateLimitError) else None
+            raise RetryLater(delay or LLM_RETRY_DELAY_S, exc.reason) from None
+        mark_failed(
+            document_id,
+            DocumentErrorCode.LLM_FAILED,
+            _llm_failure_message(exc),
+            factory,
+            meta={"reason": exc.reason, "request_id": exc.request_id},
+        )
+        return Outcome.FAILED
     except IngestError as exc:  # a known problem with the file: its message is user-safe
         mark_failed(document_id, exc.code, exc.message, factory)
         return Outcome.FAILED
@@ -133,23 +207,49 @@ def process_document(
         )
         return Outcome.FAILED
 
+    _index(document_id, factory)
     duration_ms = round((time.perf_counter() - started) * 1000, 2)
     with session_scope(factory) as session:
         doc = session.get(Document, document_id, with_for_update=True)
         if doc is None:  # deleted while processing
             return Outcome.SKIPPED
-        doc.status = DocumentStatus.COMPLETED
+        doc.status = result.status if result is not None else DocumentStatus.COMPLETED
         doc.completed_at = datetime.now(UTC)
         session.add(
             new_event(
                 document_id,
                 PIPELINE_STAGE,
                 "processing completed",
-                meta={"duration_ms": duration_ms},
+                meta={
+                    "duration_ms": duration_ms,
+                    "status": doc.status,
+                    "invoices": result.invoices if result is not None else 0,
+                },
             )
         )
     logger.info("document completed", extra={"duration_ms": duration_ms})
     return Outcome.COMPLETED
+
+
+def _index(document_id: uuid.UUID, factory: SessionFactory | None) -> None:
+    """Best effort: the document is processed whether or not it can be searched."""
+    try:
+        with log_stage(logger, search_index.INDEX_STAGE):
+            search_index.index_document(document_id, factory, default_embedder())
+    except RETRYABLE_ERRORS:
+        raise
+    except Exception:
+        logger.exception("search indexing failed")
+        with session_scope(factory) as session:
+            session.add(
+                new_event(
+                    document_id,
+                    search_index.INDEX_STAGE,
+                    "semantic index skipped",
+                    level=EventLevel.WARN,
+                    meta={"reason": "unexpected error"},
+                )
+            )
 
 
 def mark_failed(
@@ -157,16 +257,30 @@ def mark_failed(
     code: DocumentErrorCode,
     message: str,
     factory: SessionFactory | None = None,
+    *,
+    meta: dict[str, Any] | None = None,
 ) -> None:
     """Record a failure. `message` is shown to users: no document text, no tracebacks."""
     with session_scope(factory) as session:
         doc = session.get(Document, document_id, with_for_update=True)
         if doc is None:
             return
-        _record_failure(session, doc, code, message)
+        _record_failure(session, doc, code, message, meta)
 
 
-def _record_failure(session: Session, doc: Document, code: DocumentErrorCode, message: str) -> None:
+def _llm_failure_message(exc: LLMError) -> str:
+    if isinstance(exc, invoice_stage.NoLLMConfigured):
+        return "Extraction needs an LLM and none is configured"
+    return f"Extraction failed: the LLM call did not succeed ({exc.reason})"
+
+
+def _record_failure(
+    session: Session,
+    doc: Document,
+    code: DocumentErrorCode,
+    message: str,
+    meta: dict[str, Any] | None = None,
+) -> None:
     doc.status = DocumentStatus.FAILED
     doc.error_code = code
     doc.error_message = message
@@ -176,7 +290,7 @@ def _record_failure(session: Session, doc: Document, code: DocumentErrorCode, me
             PIPELINE_STAGE,
             "processing failed",
             level=EventLevel.ERROR,
-            meta={"error_code": code},
+            meta={"error_code": code, **(meta or {})},
         )
     )
     logger.warning("document failed", extra={"error_code": code})

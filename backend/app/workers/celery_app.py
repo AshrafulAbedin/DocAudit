@@ -18,6 +18,7 @@ from app.core.logging import configure_logging
 
 # Task names are plain strings so the API can enqueue without importing worker code.
 PROCESS_DOCUMENT = "app.workers.tasks.process_document"
+CROSS_VERIFY = "app.workers.tasks.cross_verify"  # default queue
 
 QUEUES = ("ingest", "ocr", "llm", "default")
 
@@ -39,7 +40,7 @@ def create_celery_app() -> Celery:
         # Queues: slow OCR can't starve fast work, and each can be scaled on its own.
         task_queues=[Queue(name) for name in QUEUES],
         task_default_queue="default",
-        task_routes={PROCESS_DOCUMENT: {"queue": "ingest"}},
+        task_routes={PROCESS_DOCUMENT: {"queue": "ingest"}, CROSS_VERIFY: {"queue": "default"}},
         # Reliability: a message is acked only after the task finishes, so a worker crash
         # means another worker re-runs it (tasks must be idempotent, AGENTS.md rule 7).
         task_acks_late=True,

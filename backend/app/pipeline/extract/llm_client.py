@@ -45,6 +45,7 @@ class LLMRequest:
     schema: Mapping[str, Any]  # JSON schema the reply must match (see `check_schema`)
     purpose: str  # short label for logs and events, e.g. "extract_invoice_v1"
     max_output_tokens: int | None = None  # default: settings.llm_max_output_tokens
+    effort: Effort | None = None  # default: the client's (settings.llm_effort)
 
 
 @dataclass(frozen=True, slots=True)
@@ -286,7 +287,7 @@ class ClaudeClient(LLMClient):
             ],
             "messages": [{"role": "user", "content": request.user}],
             "output_config": {
-                "effort": self.effort,
+                "effort": request.effort or self.effort,
                 "format": {"type": "json_schema", "schema": dict(request.schema)},
             },
         }
@@ -327,6 +328,10 @@ class ClaudeClient(LLMClient):
             ) from None
         except anthropic.AnthropicError:  # e.g. no credentials could be resolved
             raise LLMConfigError("LLM client is not configured") from None
+        except TypeError:
+            # The SDK only finds out there are no credentials when it builds the first
+            # request ("Could not resolve authentication method"), and raises TypeError.
+            raise LLMConfigError("No LLM credentials configured") from None
 
     def _log(
         self,

@@ -45,3 +45,9 @@ Thumbs.db
 
 # --- Markdown files ---
 *.md
+# ...except LLM prompts: they are code (loaded at runtime), the app fails without them.
+!backend/app/pipeline/extract/prompts/*.md
+!README.md
+# --- evaluation: the dataset is generated (deterministic: eval/generate_dataset.py) ---
+eval/data/files/
+eval/data/manifest.json

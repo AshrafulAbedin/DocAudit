@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError, ErrorCode
 from app.db.enums import EventLevel
-from app.db.models import Document, ProcessingEvent
+from app.db.models import Document, ProcessingEvent, UploadBatch
 from app.pipeline.ingest.detect import DetectedType, detect_file_type
 from app.services.storage import FileTooLargeError, LocalStorage, StoredFile
 
@@ -30,6 +30,8 @@ class DocumentQueue(Protocol):
     """Where accepted documents are sent for processing (Celery in production)."""
 
     def enqueue_processing(self, document_id: uuid.UUID) -> None: ...
+
+    def enqueue_cross_verification(self, cross_verification_id: uuid.UUID) -> None: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,6 +59,7 @@ class RejectedFile:
 class UploadResult:
     accepted: list[AcceptedFile]
     rejected: list[RejectedFile]
+    batch_id: uuid.UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -88,6 +91,7 @@ async def create_documents(
     *,
     max_files: int,
     max_file_bytes: int,
+    user_id: uuid.UUID | None = None,
 ) -> UploadResult:
     """Accept the valid files, reject the rest with a reason, enqueue the accepted ones.
 
@@ -119,7 +123,9 @@ async def create_documents(
         if not stored:
             raise _all_rejected_error(rejected)
 
-        accepted = await _insert_documents(session, stored)
+        batch = UploadBatch(id=uuid.uuid4(), user_id=user_id, file_count=len(stored))
+        session.add(batch)
+        accepted = await _insert_documents(session, stored, batch.id)
         await session.commit()
     except BaseException:
         await session.rollback()
@@ -138,7 +144,7 @@ async def create_documents(
         )
     # Only after commit: otherwise a fast worker could look for a row that isn't there yet.
     await _enqueue(session, queue, [item.document.id for item in accepted])
-    return UploadResult(accepted=accepted, rejected=rejected)
+    return UploadResult(accepted=accepted, rejected=rejected, batch_id=batch.id)
 
 
 async def _enqueue(
@@ -218,10 +224,13 @@ def _all_rejected_error(rejected: list[RejectedFile]) -> AppError:
     )
 
 
-async def _insert_documents(session: AsyncSession, stored: list[_Stored]) -> list[AcceptedFile]:
+async def _insert_documents(
+    session: AsyncSession, stored: list[_Stored], batch_id: uuid.UUID
+) -> list[AcceptedFile]:
     documents = [
         Document(
             id=uuid.uuid4(),  # set now (the column default only fires at flush): used below
+            batch_id=batch_id,
             original_filename=item.filename,
             storage_key=item.stored.key,
             sha256=item.stored.sha256,

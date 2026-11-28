@@ -1,18 +1,24 @@
-import { CloudUpload } from "lucide-react";
 import type { Metadata } from "next";
+import { Suspense } from "react";
 
-import { ComingSoon } from "@/components/site/coming-soon";
+import { RequireAuth } from "@/components/auth/require-auth";
+import { PageHeader, PageSkeleton } from "@/components/site/page-shell";
+import { UploadCenter } from "@/components/upload/upload-center";
 
 export const metadata: Metadata = { title: "Upload" };
 
 export default function UploadPage() {
   return (
-    <ComingSoon
-      icon={CloudUpload}
+    <PageHeader
       title="Upload"
       accent="documents"
-      description="Drag and drop a batch of PDFs, scans and spreadsheets and watch each file move through the pipeline with its own progress bar."
-      milestone="Day 3"
-    />
+      description="Each file is checked, stored and sent through the pipeline on its own: read, OCR where needed, extracted, validated."
+    >
+      <Suspense fallback={<PageSkeleton />}>
+        <RequireAuth role="reviewer">
+          <UploadCenter />
+        </RequireAuth>
+      </Suspense>
+    </PageHeader>
   );
 }

@@ -1,18 +1,35 @@
-import { FileStack } from "lucide-react";
+import { CloudUpload } from "lucide-react";
 import type { Metadata } from "next";
+import Link from "next/link";
+import { Suspense } from "react";
 
-import { ComingSoon } from "@/components/site/coming-soon";
+import { RequireAuth } from "@/components/auth/require-auth";
+import { DocumentsTable } from "@/components/documents/documents-table";
+import { PageHeader, PageSkeleton } from "@/components/site/page-shell";
+import { Button } from "@/components/ui/button";
 
 export const metadata: Metadata = { title: "Documents" };
 
 export default function DocumentsPage() {
   return (
-    <ComingSoon
-      icon={FileStack}
+    <PageHeader
       title="Every"
       accent="document"
-      description="Browse everything you uploaded with its status, filter by type or outcome, and open any document to see its pages and extracted fields."
-      milestone="Day 3"
-    />
+      description="Everything uploaded, newest first. The list refreshes by itself while files are being processed."
+      actions={
+        <Button asChild className="h-10 rounded-[10px] px-4 font-semibold">
+          <Link href="/upload">
+            <CloudUpload strokeWidth={1.75} aria-hidden />
+            Upload
+          </Link>
+        </Button>
+      }
+    >
+      <Suspense fallback={<PageSkeleton />}>
+        <RequireAuth>
+          <DocumentsTable />
+        </RequireAuth>
+      </Suspense>
+    </PageHeader>
   );
 }

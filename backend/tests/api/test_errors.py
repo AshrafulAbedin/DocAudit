@@ -18,7 +18,7 @@ async def test_unknown_route_uses_envelope(client: AsyncClient) -> None:
 
 
 async def test_wrong_method_uses_envelope(client: AsyncClient) -> None:
-    response = await client.get("/api/v1/documents")
+    response = await client.delete("/api/v1/documents")
 
     assert response.status_code == 405
     assert response.json()["error"]["code"] == "METHOD_NOT_ALLOWED"

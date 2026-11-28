@@ -108,8 +108,8 @@ def test_mixed_batch_every_document_ends_completed_or_failed_with_a_code(
         for name, doc_id in ids.items():
             doc = session.get(Document, doc_id)
             assert doc is not None
-            if doc.status is DocumentStatus.COMPLETED:
-                outcomes[name] = "completed"
+            if doc.status in {DocumentStatus.COMPLETED, DocumentStatus.NEEDS_REVIEW}:
+                outcomes[name] = "completed"  # processed to the end (review is a result)
             else:
                 assert doc.status is DocumentStatus.FAILED
                 assert doc.error_message  # always a user-facing explanation

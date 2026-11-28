@@ -8,6 +8,7 @@ LLM JSON...).
 import json
 import logging
 from collections.abc import Callable
+from types import SimpleNamespace
 from typing import Any
 
 import anthropic
@@ -149,6 +150,21 @@ def test_settings_drive_the_request() -> None:
     assert (body["model"], body["max_tokens"]) == ("claude-sonnet-5-5", 2000)
     assert body["output_config"]["effort"] == "medium"
     assert "fallbacks" not in body
+
+
+def test_request_can_lower_the_effort() -> None:
+    """Cheap yes/no classifications (segmentation) run at low effort on the same model."""
+    seen: list[dict[str, Any]] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        seen.append(json.loads(request.content))
+        return httpx2.Response(200, json=message())
+
+    client_with(handler).complete_json(
+        LLMRequest(system="s", user="u", schema=SCHEMA, purpose="p", effort="low")
+    )
+    assert seen[0]["output_config"]["effort"] == "low"
+    assert seen[0]["model"] == "claude-opus-5-5"
 
 
 # --- the result --------------------------------------------------------------------------
@@ -367,3 +383,17 @@ def test_fake_llm_follows_the_same_contract() -> None:
     assert [r.purpose for r in fake.requests] == ["test_extract", "test_extract"]
     with pytest.raises(ValueError):
         fake.complete_json(LLMRequest(system="s", user="u", schema={"type": "object"}, purpose="x"))
+
+
+def test_missing_credentials_are_a_config_error() -> None:
+    """With no key or profile, the SDK only notices when it builds the first request and
+    raises TypeError ("Could not resolve authentication method"). That must surface as
+    LLMConfigError (-> LLM_FAILED), not as an unexpected bug (INTERNAL_ERROR)."""
+
+    def create(**_: Any) -> None:
+        raise TypeError("Could not resolve authentication method.")
+
+    sdk = SimpleNamespace(beta=SimpleNamespace(messages=SimpleNamespace(create=create)))
+    client = ClaudeClient(client=sdk)  # type: ignore[arg-type]
+    with pytest.raises(LLMConfigError):
+        client.complete_json(REQUEST)
