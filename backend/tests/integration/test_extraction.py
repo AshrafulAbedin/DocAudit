@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.db import session as db_session
 from app.db.enums import (
     DocumentErrorCode,
+    DocumentKind,
     DocumentStatus,
     ExtractionMethod,
     FileType,
@@ -19,6 +20,7 @@ from app.db.enums import (
 )
 from app.db.models import Document, Invoice, ProcessingEvent, ValidationIssue
 from app.pipeline.extract.llm_client import LLMRateLimitError, LLMRefusalError
+from app.pipeline.extract.rules_client import RULES_MODEL, RulesClient
 from app.services import invoices as invoice_stage
 from app.services import processing
 from app.services.processing import Outcome, RetryLater
@@ -299,6 +301,91 @@ def test_spreadsheet_rows_become_invoices_without_the_llm(
     assert all(inv.evidence["total"]["quote"] for inv in found)
 
 
+def test_pdf_is_extracted_free_by_the_rules_provider(
+    db_sessionmaker: sessionmaker[Session], storage: LocalStorage
+) -> None:
+    doc_id = add(db_sessionmaker, storage)
+
+    outcome = processing.process_document(
+        doc_id, db_sessionmaker, storage=storage, llm=RulesClient()
+    )
+
+    assert outcome is Outcome.COMPLETED
+    (invoice,) = invoices(db_sessionmaker, doc_id)
+    assert invoice.invoice_number == "INV-2026-0042"
+    assert invoice.supplier_norm == "acme supplies"
+    assert (invoice.subtotal, invoice.tax, invoice.total) == (
+        Decimal("1000.0000"),
+        Decimal("150.0000"),
+        Decimal("1150.0000"),
+    )
+    assert invoice.currency == "USD"
+    assert invoice.extraction_method is ExtractionMethod.RULES
+    assert invoice.model_name == RULES_MODEL
+    assert invoice.prompt_version is None  # no prompt was involved
+    assert invoice.evidence["total"]["quote"] == "Total Due: 1,150.00 USD"
+    assert invoice.status is InvoiceStatus.OK
+    with db_sessionmaker() as session:
+        finished = session.scalars(
+            select(ProcessingEvent).where(
+                ProcessingEvent.document_id == doc_id,
+                ProcessingEvent.message == "extraction finished",
+            )
+        ).one()
+    assert finished.meta["input_tokens"] == 0
+    assert "estimated_cost_usd" not in finished.meta  # free
+
+
+@pytest.mark.parametrize(
+    ("text", "kind", "number"),
+    [
+        # A handwritten challan: only the printed title was readable. Kept, empty, to fill in.
+        (
+            "A.H. TRADE Chittagong office\nDelivery Challan\n"
+            "Goods received in good condition. Receiver signature below.",
+            DocumentKind.DELIVERY_CHALLAN,
+            None,
+        ),
+        (
+            "A.H. TRADE Chittagong office\nDelivery Challan\nChallan No: DC-101733\n"
+            "Goods received in good condition. Receiver signature below.",
+            DocumentKind.DELIVERY_CHALLAN,
+            "DC-101733",
+        ),
+    ],
+)
+def test_a_delivery_challan_is_kept_for_review(
+    db_sessionmaker: sessionmaker[Session],
+    storage: LocalStorage,
+    text: str,
+    kind: DocumentKind,
+    number: str | None,
+) -> None:
+    doc_id = add(db_sessionmaker, storage, make_pdf([text]))
+
+    processing.process_document(doc_id, db_sessionmaker, storage=storage, llm=RulesClient())
+
+    (challan,) = invoices(db_sessionmaker, doc_id)
+    assert challan.document_kind is kind
+    assert challan.invoice_number == number
+    assert challan.total is None  # no price was printed, none is expected
+    missing = {i.field for i in challan.issues if i.rule_code == "MISSING_REQUIRED_FIELD"}
+    assert "total" not in missing
+    assert "invoice_date" in missing
+    assert challan.status is InvoiceStatus.NEEDS_REVIEW  # date and sender are still missing
+
+
+def test_a_page_with_nothing_readable_and_no_title_gives_no_invoice(
+    db_sessionmaker: sessionmaker[Session], storage: LocalStorage
+) -> None:
+    letter = "Dear customer,\nThank you for visiting our store today.\nWe hope to see you again."
+    doc_id = add(db_sessionmaker, storage, make_pdf([letter]))
+
+    processing.process_document(doc_id, db_sessionmaker, storage=storage, llm=RulesClient())
+
+    assert invoices(db_sessionmaker, doc_id) == []
+
+
 # --- LLM failures --------------------------------------------------------------------------
 
 
@@ -311,7 +398,8 @@ def test_pdf_without_llm_fails_clearly(
     assert run(db_sessionmaker, storage, doc_id) is Outcome.FAILED
     doc = status(db_sessionmaker, doc_id)
     assert doc.error_code == DocumentErrorCode.LLM_FAILED
-    assert doc.error_message == "Extraction needs an LLM and none is configured"
+    assert doc.error_message.startswith("Extraction needs an LLM and none is configured")
+    assert "LLM_PROVIDER=rules" in doc.error_message
 
 
 def test_refusal_fails_with_the_reason(

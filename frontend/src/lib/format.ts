@@ -8,12 +8,9 @@ const dateTime = new Intl.DateTimeFormat("en-GB", {
   hour: "2-digit",
   minute: "2-digit",
 });
-const dateOnly = new Intl.DateTimeFormat("en-GB", {
-  day: "2-digit",
-  month: "short",
-  year: "numeric",
-  timeZone: "UTC",
-});
+
+const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+const DMY_DATE = /^(\d{2})-(\d{2})-(\d{4})$/;
 
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -36,9 +33,36 @@ export function formatDateTime(iso: string): string {
   return dateTime.format(new Date(iso));
 }
 
-/** "2026-11-01" (a calendar date, no time zone) → "01 Nov 2026". */
+/** "2026-11-01" (ISO calendar date) → "01-11-2026" (DD-MM-YYYY). */
 export function formatDate(isoDate: string | null | undefined): string {
-  return isoDate ? dateOnly.format(new Date(`${isoDate}T00:00:00Z`)) : "—";
+  if (!isoDate) return "—";
+  const match = ISO_DATE.exec(isoDate.trim());
+  return match ? `${match[3]}-${match[2]}-${match[1]}` : isoDate;
+}
+
+/** "2026-11-01" → "01-11-2026" for form inputs (empty string when absent). */
+export function formatDateInput(isoDate: string | null | undefined): string {
+  return isoDate ? formatDate(isoDate) : "";
+}
+
+/** "01-11-2026" (DD-MM-YYYY) or "2026-11-01" → ISO "2026-11-01", or null if invalid. */
+export function parseDateInput(raw: string): string | null {
+  const text = raw.trim();
+  const dmy = DMY_DATE.exec(text);
+  const iso = dmy ? null : ISO_DATE.exec(text);
+  if (!dmy && !iso) return null;
+  const year = Number(dmy ? dmy[3] : iso![1]);
+  const month = Number(dmy ? dmy[2] : iso![2]);
+  const day = Number(dmy ? dmy[1] : iso![3]);
+  const check = new Date(Date.UTC(year, month - 1, day));
+  if (
+    check.getUTCFullYear() !== year ||
+    check.getUTCMonth() !== month - 1 ||
+    check.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
 /** "1234567.50" → "1,234,567.50" (string work only: exact for any size). */

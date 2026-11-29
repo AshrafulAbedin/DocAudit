@@ -7,6 +7,7 @@ import { useSyncExternalStore } from "react";
 import {
   correctInvoice,
   createCrossVerification,
+  deleteDocument,
   getCorrections,
   getCrossVerification,
   getDocument,
@@ -19,6 +20,8 @@ import {
   getStats,
   listDocuments,
   listInvoices,
+  getAuthConfig,
+  firebaseLogin,
   login,
   reprocessDocument,
   resolveIssue,
@@ -76,6 +79,16 @@ export function useLogin() {
   });
 }
 
+/** Firebase ID token -> DocAudit session. */
+export function useFirebaseLogin() {
+  return useMutation({ mutationFn: (idToken: string) => firebaseLogin(idToken) });
+}
+
+/** Sign-in options; they only change with a server restart. */
+export function useAuthConfig() {
+  return useQuery({ queryKey: ["auth-config"], queryFn: getAuthConfig, staleTime: Infinity, retry: 1 });
+}
+
 /** The document list; every 3 s while something in it is still processing, else 30 s. */
 export function useDocuments(filters: DocumentFilters) {
   return useQuery({
@@ -104,6 +117,7 @@ export function useDocumentEvents(id: string, document: DocumentOut | undefined)
   return useQuery({
     queryKey: queryKeys.events(id),
     queryFn: () => getDocumentEvents(id),
+    enabled: document !== undefined,
     refetchInterval: document && isActive(document.status) ? 2_000 : false,
   });
 }
@@ -126,6 +140,20 @@ export function useReprocess() {
       queryClient.setQueryData(queryKeys.document(document.id), document);
       void queryClient.invalidateQueries({ queryKey: ["documents"] });
       void queryClient.invalidateQueries({ queryKey: ["document", document.id] });
+    },
+  });
+}
+
+export function useDeleteDocument() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => deleteDocument(id),
+    onSuccess: (_data, id) => {
+      queryClient.removeQueries({ queryKey: ["document", id] });
+      void queryClient.invalidateQueries({ queryKey: ["documents"] });
+      void queryClient.invalidateQueries({ queryKey: ["invoices"] });
+      void queryClient.invalidateQueries({ queryKey: reviewKeys.stats });
+      void queryClient.invalidateQueries({ queryKey: ["search"] });
     },
   });
 }

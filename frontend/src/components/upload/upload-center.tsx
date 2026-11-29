@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { ApiError, uploadFile } from "@/lib/api";
 import { formatBytes } from "@/lib/format";
+import { fxUploaded } from "@/lib/fx";
 import { isActive, useDocument } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 
@@ -40,6 +41,7 @@ export function UploadCenter() {
   const [dragging, setDragging] = useState(false);
   const [running, setRunning] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  const uploadButton = useRef<HTMLButtonElement>(null);
 
   const update = useCallback((key: string, change: Partial<Item>) => {
     setItems((current) => current.map((it) => (it.key === key ? { ...it, ...change } : it)));
@@ -52,7 +54,8 @@ export function UploadCenter() {
     setItems((current) => [...current, ...added]);
   }
 
-  async function uploadOne(item: Item) {
+  /** Uploads one file; true when the server accepted it. */
+  async function uploadOne(item: Item): Promise<boolean> {
     update(item.key, { phase: "uploading", progress: 0 });
     try {
       const response = await uploadFile(item.file, (progress) => update(item.key, { progress }));
@@ -64,25 +67,30 @@ export function UploadCenter() {
           documentId: accepted.id,
           duplicateOf: accepted.duplicate_of,
         });
-      } else {
-        update(item.key, { phase: "rejected", message: response.rejected[0]?.message });
+        return true;
       }
+      update(item.key, { phase: "rejected", message: response.rejected[0]?.message });
     } catch (error) {
       update(item.key, {
         phase: "rejected",
         message: error instanceof ApiError ? error.message : "Upload failed",
       });
     }
+    return false;
   }
 
   async function start() {
     const queue = items.filter((it) => it.phase === "waiting");
     setRunning(true);
+    let accepted = 0;
     const workers = Array.from({ length: Math.min(PARALLEL_UPLOADS, queue.length) }, async () => {
-      for (let next = queue.shift(); next; next = queue.shift()) await uploadOne(next);
+      for (let next = queue.shift(); next; next = queue.shift()) {
+        if (await uploadOne(next)) accepted++;
+      }
     });
     await Promise.all(workers);
     setRunning(false);
+    if (accepted > 0) fxUploaded(uploadButton.current);
   }
 
   function onDrop(event: DragEvent<HTMLDivElement>) {
@@ -106,6 +114,7 @@ export function UploadCenter() {
       <div
         role="button"
         tabIndex={0}
+        data-press="soft"
         aria-label="Choose files to upload, or drop them here"
         onClick={() => input.current?.click()}
         onKeyDown={onKey}
@@ -116,18 +125,31 @@ export function UploadCenter() {
         onDragLeave={() => setDragging(false)}
         onDrop={onDrop}
         className={cn(
-          "flex cursor-pointer flex-col items-center gap-3 rounded-2xl border-2 border-dashed bg-card px-6 py-14 text-center transition-colors duration-200 outline-none focus-visible:ring-3 focus-visible:ring-brand/30",
-          dragging ? "border-brand bg-brand-soft" : "hover:border-brand/60 hover:bg-surface-hover",
+          "group/drop relative flex cursor-pointer flex-col items-start gap-8 overflow-hidden rounded-3xl border border-dashed bg-card p-7 outline-none transition-[scale,background-color,border-color] duration-500 ease-spring sm:flex-row sm:items-end sm:justify-between sm:p-10",
+          dragging
+            ? "scale-[1.01] border-foreground bg-marker-soft"
+            : "border-line-strong hover:border-foreground/50 hover:bg-surface-hover",
         )}
       >
-        <span className="icon-chip">
-          <CloudUpload className="size-5" strokeWidth={1.75} aria-hidden />
+        <div className="max-w-xl space-y-3">
+          <p className="eyebrow">{dragging ? "Release to add" : "Drop zone"}</p>
+          <p className="display text-3xl sm:text-[2.75rem]">
+            {dragging ? "Let go." : "Drop files here, or click to choose."}
+          </p>
+          <p className="leading-relaxed text-muted-foreground">
+            PDF (up to ~1000 pages), JPG, PNG, TIFF, XLSX, XLS and CSV. The type is checked from
+            the file&apos;s content, not its name.
+          </p>
+        </div>
+        <span
+          aria-hidden
+          className={cn(
+            "inline-flex size-16 shrink-0 items-center justify-center rounded-full border bg-background transition-[translate,background-color,color] duration-500 ease-spring group-hover/drop:-translate-y-1",
+            dragging && "-translate-y-1.5 border-transparent bg-foreground text-background",
+          )}
+        >
+          <CloudUpload className="size-6" strokeWidth={1.5} />
         </span>
-        <p className="text-lg font-semibold text-heading">Drop files here, or click to choose</p>
-        <p className="max-w-lg text-sm text-muted-foreground">
-          PDF (up to ~1000 pages), JPG, PNG, TIFF, XLSX, XLS and CSV. The type is checked from
-          the file&apos;s content, not its name.
-        </p>
         <input
           ref={input}
           type="file"
@@ -143,12 +165,8 @@ export function UploadCenter() {
       </div>
 
       {items.length > 0 && (
-        <div className="flex flex-wrap items-center gap-3">
-          <Button
-            onClick={() => void start()}
-            disabled={running || waiting === 0}
-            className="h-10 rounded-[10px] px-5 font-semibold"
-          >
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Button ref={uploadButton} onClick={() => void start()} disabled={running || waiting === 0}>
             {running ? (
               <LoaderCircle className="animate-spin" strokeWidth={1.75} aria-hidden />
             ) : (
@@ -159,7 +177,6 @@ export function UploadCenter() {
           {finished.length > 0 && !running && (
             <Button
               variant="ghost"
-              className="h-10 rounded-[10px]"
               onClick={() =>
                 setItems((current) =>
                   current.filter((it) => it.phase === "waiting" || it.phase === "uploading"),
@@ -169,45 +186,46 @@ export function UploadCenter() {
               Clear finished
             </Button>
           )}
-          <Button asChild variant="outline" className="ms-auto h-10 rounded-[10px]">
-            <Link href="/documents">All documents</Link>
-          </Button>
         </div>
       )}
 
-      <ul className="space-y-3" aria-live="polite">
-        {items.map((item) => (
-          <UploadRow
-            key={item.key}
-            item={item}
-            onRemove={() => setItems((current) => current.filter((it) => it.key !== item.key))}
-          />
-        ))}
-      </ul>
+      {items.length > 0 && (
+        <ul className="surface divide-y overflow-hidden" aria-live="polite">
+          {items.map((item) => (
+            <UploadRow
+              key={item.key}
+              item={item}
+              onRemove={() => setItems((current) => current.filter((it) => it.key !== item.key))}
+            />
+          ))}
+        </ul>
+      )}
     </div>
   );
 }
 
 function UploadRow({ item, onRemove }: { item: Item; onRemove: () => void }) {
   return (
-    <li className="rounded-2xl border bg-card p-4 shadow-xs">
-      <div className="flex items-center gap-3">
-        <FileText className="size-5 shrink-0 text-muted-foreground" strokeWidth={1.75} aria-hidden />
+    <li className="animate-rise px-5 py-4 sm:px-6">
+      <div className="flex items-center gap-4">
+        <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-surface-soft text-muted-foreground">
+          <FileText className="size-[1.1rem]" strokeWidth={1.75} aria-hidden />
+        </span>
         <div className="min-w-0 flex-1">
-          <p className="truncate font-semibold">{item.file.name}</p>
-          <p className="text-xs text-muted-foreground">{formatBytes(item.file.size)}</p>
+          <p className="truncate font-medium">{item.file.name}</p>
+          <p className="font-mono text-xs text-muted-foreground">{formatBytes(item.file.size)}</p>
         </div>
         {item.phase === "waiting" && (
-          <Button variant="ghost" size="icon" onClick={onRemove} aria-label={`Remove ${item.file.name}`}>
+          <Button variant="ghost" size="icon-sm" onClick={onRemove} aria-label={`Remove ${item.file.name}`}>
             <X strokeWidth={1.75} aria-hidden />
           </Button>
         )}
       </div>
 
       {item.phase === "uploading" && (
-        <div className="mt-3 space-y-1">
+        <div className="mt-3 space-y-1.5 ps-14">
           <Progress value={Math.round(item.progress * 100)} aria-label="Upload progress" />
-          <p className="text-xs text-muted-foreground">
+          <p className="font-mono text-xs text-muted-foreground tabular-nums">
             Uploading… {Math.round(item.progress * 100)}%
           </p>
         </div>
@@ -238,7 +256,7 @@ function Processing({ documentId }: { documentId: string }) {
   if (!document) return null;
   const busy = isActive(document.status);
   return (
-    <div className="mt-3 space-y-2">
+    <div className="mt-3 space-y-2.5 ps-14">
       <div className="flex flex-wrap items-center gap-3">
         <StatusBadge status={document.status} />
         {!busy && document.status !== "failed" && (
@@ -252,7 +270,7 @@ function Processing({ documentId }: { documentId: string }) {
         )}
         <Link
           href={`/documents/${document.id}`}
-          className="ms-auto text-sm font-semibold text-brand-text underline-offset-4 hover:underline"
+          className="ms-auto text-sm font-medium underline decoration-line-strong underline-offset-4 hover:decoration-foreground"
         >
           {busy ? "Details" : "Open"}
         </Link>
@@ -274,7 +292,7 @@ function Note({
   return (
     <p
       className={cn(
-        "mt-3 flex items-start gap-2 rounded-[10px] px-3 py-2 text-sm",
+        "mt-3 ms-14 flex items-start gap-2 rounded-2xl px-3.5 py-2.5 text-sm",
         tone === "danger" ? "bg-danger-soft text-danger" : "bg-info-soft text-info",
       )}
     >

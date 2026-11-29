@@ -58,10 +58,11 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
 
 @pytest.fixture(autouse=True)
 def _no_real_llm_calls(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Point the Anthropic SDK at a closed local port, so a test that forgets FakeLLM fails
-    fast instead of calling (and billing) the real API."""
+    """Point LLM clients at a closed local port, so a test that forgets FakeLLM fails
+    fast instead of calling (and billing) a real API."""
     if request.node.get_closest_marker("live_llm") is None:
         monkeypatch.setenv("ANTHROPIC_BASE_URL", "http://127.0.0.1:9")
+        monkeypatch.setenv("GEMINI_BASE_URL", "http://127.0.0.1:9")
 
 
 @pytest.fixture(autouse=True)

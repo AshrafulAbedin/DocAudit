@@ -47,6 +47,7 @@ function invoice(overrides: Partial<api.InvoiceOut> = {}): api.InvoiceOut {
     // "ACME" + newline is 5 characters: the quote is text[5:19]
     evidence: { total: { page: 1, quote: "Total 1,190.00", start: 5, end: 19 } },
     extraction_method: "llm",
+    document_kind: "invoice",
     model_name: "claude-opus-5-5",
     prompt_version: "extract_invoice_v1",
     warnings: [],
@@ -98,11 +99,25 @@ beforeEach(() => {
 afterEach(() => clearSession());
 
 describe("InvoiceReview", () => {
+  it("names a delivery challan's fields as a challan does", async () => {
+    vi.spyOn(api, "getInvoice").mockResolvedValue(
+      invoice({ document_kind: "delivery_challan", supplier_name: "Abul Khair Steel" }),
+    );
+    renderReview();
+
+    expect(await screen.findByLabelText("Sender")).toHaveValue("Abul Khair Steel");
+    expect(screen.getByLabelText("Receiver")).toBeInTheDocument();
+    expect(screen.getByLabelText("Challan number")).toBeInTheDocument();
+    expect(screen.getByText("Delivery challan")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Supplier")).not.toBeInTheDocument();
+  });
+
   it("shows the values, the printed text, the confidence and the open issue", async () => {
     vi.spyOn(api, "getInvoice").mockResolvedValue(invoice());
     renderReview();
 
     expect(await screen.findByLabelText("Total")).toHaveValue("1190.00");
+    expect(screen.getByLabelText("Invoice date")).toHaveValue("01-11-2026");
     expect(screen.getByText("1,190.00")).toBeInTheDocument(); // as printed
     expect(screen.getByTitle("Extraction confidence")).toHaveTextContent("55%");
     expect(screen.getAllByText(/does not equal the total/).length).toBeGreaterThan(0);
@@ -120,12 +135,15 @@ describe("InvoiceReview", () => {
     const total = await screen.findByLabelText("Total");
     await user.clear(total);
     await user.type(total, "1150.00");
+    const dateInput = screen.getByLabelText("Invoice date");
+    await user.clear(dateInput);
+    await user.type(dateInput, "15-06-2026");
     await user.type(screen.getByLabelText("Reason for the change"), "typo in scan");
-    await user.click(screen.getByRole("button", { name: "Save 1 change" }));
+    await user.click(screen.getByRole("button", { name: "Save 2 changes" }));
 
     await waitFor(() =>
       expect(save).toHaveBeenCalledWith("inv-1", 3, {
-        changes: { total: "1150.00" },
+        changes: { total: "1150.00", invoice_date: "2026-06-15" },
         reason: "typo in scan",
         status: undefined,
       }),

@@ -20,7 +20,7 @@ dependencies = [
     "pillow>=13.0.0",
     "psycopg[binary]>=3.3.9",
     "pydantic-settings>=2.16.3",
-    "pyjwt>=2.15.1",
+    "pyjwt[crypto]>=2.15.1",
     "pypdfium2>=5.15.2",
     "pytesseract>=0.3.13",
     "python-multipart>=0.0.34",
@@ -44,6 +44,7 @@ dev = [
     "pypdf>=7.2.0",
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",
+    "pytest-cov>=7.1.0",
     "ruff>=0.17.6",
     "types-openpyxl>=3.1.5.20261122",
     "types-xlrd>=2.0.0.20261122",
@@ -98,4 +99,19 @@ markers = [
     "slow: long-running tests (large files, OCR on big inputs)",
     "live_llm: calls a real LLM API; needs ANTHROPIC_API_KEY",
     "integration: needs Postgres/Redis running",
+]
+
+[tool.coverage.run]
+# `pytest --cov` (make test-report): the application only, branches included.
+source = ["app"]
+branch = true
+omit = ["app/db/alembic/versions/*"] # migrations are run by test_migrations, not unit-covered
+
+[tool.coverage.report]
+skip_empty = true
+exclude_also = [
+    "if TYPE_CHECKING:",
+    "raise NotImplementedError",
+    "@(abc\\.)?abstractmethod",
+    "if __name__ == .__main__.:",
 ]

@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<testsuites name="vitest tests" tests="55" failures="0" errors="0" time="8.6646754">
+    <testsuite name="src/components/auth/login-form.test.tsx" timestamp="2026-11-28T13:17:26.734Z" tests="2" failures="0" errors="0" skipped="0" time="0.9430998">
+        <testcase classname="src/components/auth/login-form.test.tsx" name="LoginForm &gt; shows and hides the password with the eye button" time="0.8643437">
+        </testcase>
+        <testcase classname="src/components/auth/login-form.test.tsx" name="LoginForm &gt; the eye button doesn&apos;t submit the form" time="0.0738267">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/components/documents/status-badge.test.tsx" timestamp="2026-11-28T13:17:26.738Z" tests="6" failures="0" errors="0" skipped="0" time="0.2194053">
+        <testcase classname="src/components/documents/status-badge.test.tsx" name="StatusBadge &gt; has a label and tone for every API status" time="0.0095365">
+        </testcase>
+        <testcase classname="src/components/documents/status-badge.test.tsx" name="StatusBadge &gt; shows completed as Completed (success)" time="0.1522641">
+        </testcase>
+        <testcase classname="src/components/documents/status-badge.test.tsx" name="StatusBadge &gt; shows needs_review as Needs review (warning)" time="0.0103771">
+        </testcase>
+        <testcase classname="src/components/documents/status-badge.test.tsx" name="StatusBadge &gt; shows failed as Failed (danger)" time="0.0093508">
+        </testcase>
+        <testcase classname="src/components/documents/status-badge.test.tsx" name="StatusBadge &gt; shows ocr as Running OCR (info)" time="0.0083339">
+        </testcase>
+        <testcase classname="src/components/documents/status-badge.test.tsx" name="StatusBadge &gt; pulses only while a document is still being processed" time="0.0235608">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/components/review/invoice-review.test.tsx" timestamp="2026-11-28T13:17:26.742Z" tests="6" failures="0" errors="0" skipped="0" time="4.08365">
+        <testcase classname="src/components/review/invoice-review.test.tsx" name="InvoiceReview &gt; shows the values, the printed text, the confidence and the open issue" time="0.3582017">
+        </testcase>
+        <testcase classname="src/components/review/invoice-review.test.tsx" name="InvoiceReview &gt; saves only what changed, with the version that was edited" time="1.542302">
+        </testcase>
+        <testcase classname="src/components/review/invoice-review.test.tsx" name="InvoiceReview &gt; highlights the evidence in the page text" time="0.2919423">
+        </testcase>
+        <testcase classname="src/components/review/invoice-review.test.tsx" name="InvoiceReview &gt; reloads instead of overwriting when someone else saved first" time="0.8798673">
+        </testcase>
+        <testcase classname="src/components/review/invoice-review.test.tsx" name="InvoiceReview &gt; marks the fields the server refused" time="0.7604667">
+        </testcase>
+        <testcase classname="src/components/review/invoice-review.test.tsx" name="InvoiceReview &gt; is read-only for viewers" time="0.2453612">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/components/site/api-status.test.tsx" timestamp="2026-11-28T13:17:26.744Z" tests="3" failures="0" errors="0" skipped="0" time="1.4247141">
+        <testcase classname="src/components/site/api-status.test.tsx" name="ApiStatus &gt; says online when the health check passes" time="0.147762">
+        </testcase>
+        <testcase classname="src/components/site/api-status.test.tsx" name="ApiStatus &gt; says offline when the API can&apos;t be reached" time="1.0441774">
+        </testcase>
+        <testcase classname="src/components/site/api-status.test.tsx" name="ApiStatus &gt; shows a checking state first" time="0.2283443">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/components/site/theme-toggle.test.tsx" timestamp="2026-11-28T13:17:26.748Z" tests="3" failures="0" errors="0" skipped="0" time="0.8303212">
+        <testcase classname="src/components/site/theme-toggle.test.tsx" name="ThemeToggle &gt; switches to dark mode on click when currently light" time="0.6089846">
+        </testcase>
+        <testcase classname="src/components/site/theme-toggle.test.tsx" name="ThemeToggle &gt; switches to light mode on click when currently dark" time="0.0872549">
+        </testcase>
+        <testcase classname="src/components/site/theme-toggle.test.tsx" name="ThemeToggle &gt; uses resolvedTheme when theme is set to system" time="0.1291304">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/components/upload/upload-center.test.tsx" timestamp="2026-11-28T13:17:26.751Z" tests="3" failures="0" errors="0" skipped="0" time="1.0546394">
+        <testcase classname="src/components/upload/upload-center.test.tsx" name="UploadCenter &gt; uploads each file on its own and shows its result" time="0.7113011">
+        </testcase>
+        <testcase classname="src/components/upload/upload-center.test.tsx" name="UploadCenter &gt; explains an upload the server refused" time="0.1674689">
+        </testcase>
+        <testcase classname="src/components/upload/upload-center.test.tsx" name="UploadCenter &gt; lets a waiting file be removed" time="0.1713378">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/lib/api.test.ts" timestamp="2026-11-28T13:17:26.752Z" tests="7" failures="0" errors="0" skipped="0" time="0.01967">
+        <testcase classname="src/lib/api.test.ts" name="ApiError.from &gt; reads the backend&apos;s error envelope" time="0.0105983">
+        </testcase>
+        <testcase classname="src/lib/api.test.ts" name="ApiError.from &gt; falls back when the body isn&apos;t an envelope (e.g. a proxy error page)" time="0.0008658">
+        </testcase>
+        <testcase classname="src/lib/api.test.ts" name="isActive &gt; / under / -&gt; true" time="0.0006333">
+        </testcase>
+        <testcase classname="src/lib/api.test.ts" name="isActive &gt; /documents under / -&gt; false" time="0.000459">
+        </testcase>
+        <testcase classname="src/lib/api.test.ts" name="isActive &gt; /documents under /documents -&gt; true" time="0.0002747">
+        </testcase>
+        <testcase classname="src/lib/api.test.ts" name="isActive &gt; /documents/123 under /documents -&gt; true" time="0.0002726">
+        </testcase>
+        <testcase classname="src/lib/api.test.ts" name="isActive &gt; /documents-old under /documents -&gt; false" time="0.0002482">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/lib/auth.test.ts" timestamp="2026-11-28T13:17:26.756Z" tests="23" failures="0" errors="0" skipped="0" time="0.0730761">
+        <testcase classname="src/lib/auth.test.ts" name="session &gt; is stored for the tab and read back" time="0.0178176">
+        </testcase>
+        <testcase classname="src/lib/auth.test.ts" name="session &gt; returns the same object until it changes (useSyncExternalStore needs that)" time="0.0010568">
+        </testcase>
+        <testcase classname="src/lib/auth.test.ts" name="session &gt; expires" time="0.01607">
+        </testcase>
+        <testcase classname="src/lib/auth.test.ts" name="session &gt; notifies subscribers on login and logout" time="0.0064915">
+        </testcase>
+        <testcase classname="src/lib/auth.test.ts" name="session &gt; ignores a corrupted entry" time="0.0056792">
+        </testcase>
+        <testcase classname="src/lib/auth.test.ts" name="roles &gt; viewer has viewer: true" time="0.0008698">
+        </testcase>
+        <testcase classname="src/lib/auth.test.ts" name="roles &gt; viewer has reviewer: false" time="0.0003948">
+        </testcase>
+        <testcase classname="src/lib/auth.test.ts" name="roles &gt; reviewer has reviewer: true" time="0.00034">
+        </testcase>
+        <testcase classname="src/lib/auth.test.ts" name="roles &gt; admin has reviewer: true" time="0.0035002">
+        </testcase>
+        <testcase classname="src/lib/auth.test.ts" name="roles &gt; nobody logged in has no role" time="0.0006009">
+        </testcase>
+        <testcase classname="src/lib/auth.test.ts" name="safeNext &gt; /upload -&gt; /upload" time="0.0021045">
+        </testcase>
+        <testcase classname="src/lib/auth.test.ts" name="safeNext &gt; /documents/abc?x=1 -&gt; /documents/abc?x=1" time="0.0003571">
+        </testcase>
+        <testcase classname="src/lib/auth.test.ts" name="safeNext &gt; null -&gt; /documents" time="0.0003293">
+        </testcase>
+        <testcase classname="src/lib/auth.test.ts" name="safeNext &gt; https://evil.example -&gt; /documents" time="0.0003348">
+        </testcase>
+        <testcase classname="src/lib/auth.test.ts" name="safeNext &gt; //evil.example -&gt; /documents" time="0.0002987">
+        </testcase>
+        <testcase classname="src/lib/auth.test.ts" name="safeNext &gt; javascript:alert(1) -&gt; /documents" time="0.0006822">
+        </testcase>
+        <testcase classname="src/lib/auth.test.ts" name="formatMoney &gt; 1150.00 null -&gt; 1,150.00" time="0.0011208">
+        </testcase>
+        <testcase classname="src/lib/auth.test.ts" name="formatMoney &gt; 1234567.50 USD -&gt; 1,234,567.50 USD" time="0.0004436">
+        </testcase>
+        <testcase classname="src/lib/auth.test.ts" name="formatMoney &gt; -150.00 BDT -&gt; -150.00 BDT" time="0.0005331">
+        </testcase>
+        <testcase classname="src/lib/auth.test.ts" name="formatMoney &gt; 0.0012 null -&gt; 0.0012" time="0.000371">
+        </testcase>
+        <testcase classname="src/lib/auth.test.ts" name="formatMoney &gt; 999 null -&gt; 999" time="0.0003361">
+        </testcase>
+        <testcase classname="src/lib/auth.test.ts" name="formatMoney &gt; 123456789012345.6789 null -&gt; 123,456,789,012,345.6789" time="0.0003401">
+        </testcase>
+        <testcase classname="src/lib/auth.test.ts" name="formatMoney &gt; null null -&gt; —" time="0.0003045">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/lib/format.test.ts" timestamp="2026-11-28T13:17:26.764Z" tests="2" failures="0" errors="0" skipped="0" time="0.0160995">
+        <testcase classname="src/lib/format.test.ts" name="countOf &gt; uses the singular for one" time="0.0104942">
+        </testcase>
+        <testcase classname="src/lib/format.test.ts" name="countOf &gt; uses the plural otherwise" time="0.0005816">
+        </testcase>
+    </testsuite>
+</testsuites>

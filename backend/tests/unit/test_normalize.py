@@ -18,6 +18,7 @@ from app.pipeline.extract.normalize import (
     normalize_invoice_number,
     normalize_supplier,
     parse_amount,
+    parse_currency_defaults,
     parse_date,
     parse_quantity,
 )
@@ -641,14 +642,104 @@ def _bengali(digits: str) -> str:
     return "".join(chr(0x09E6 + int(d)) if d.isdigit() else d for d in digits)
 
 
-@pytest.mark.parametrize("raw", [_bengali("1,00,000.00"), f"{TAKA_SIGN} {_bengali('500')}"])
-def test_bengali_digits_are_not_read_english_only(raw: str) -> None:
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        (_bengali("1,00,000.00"), Decimal("100000.00")),
+        (f"{TAKA_SIGN} {_bengali('500')}", Decimal(500)),
+        (f"{_bengali('12,500.00')}/-", Decimal(12500)),
+    ],
+)
+def test_bengali_digits_are_read(raw: str, expected: Decimal) -> None:
     parsed = parse_amount(raw)
-    assert parsed.value is None
-    assert parsed.issue is not None and parsed.issue.code == RuleCode.INVALID_NUMBER
+    assert parsed.issue is None
+    assert parsed.value == expected
 
 
-def test_bengali_digit_dates_are_not_read_english_only() -> None:
-    parsed = parse_date(_bengali("14/03/2024"))
+def test_bengali_digit_dates_are_read() -> None:
+    assert parse_date(_bengali("2024-03-14")).value == date(2024, 3, 14)
+    assert parse_date(_bengali("26/10/25")).value == date(2025, 10, 26)
+
+
+def test_bengali_invoice_numbers_match_their_ascii_form() -> None:
+    # A challan numbered "১০১৭৩৩" and an export listing "101733" are the same document.
+    assert normalize_invoice_number(_bengali("101733")) == "101733"
+
+
+# --- configured defaults for shared symbols (CURRENCY_DEFAULTS) ------------------------------
+
+DEFAULTS = {"$": "USD", "RS": "INR"}
+
+
+@pytest.mark.parametrize(
+    ("raw", "marks", "expected", "flagged"),
+    [
+        ("$", [], "USD", True),  # nothing printed settles it: the default, flagged
+        ("US$", [], "USD", False),  # not shared: no default needed
+        ("$", ["CAD"], "CAD", False),  # printed text beats the default
+        ("A$", [], "AUD", False),
+        ("Rs", [], "INR", True),
+        ("Rs.", [], "INR", True),
+    ],
+)
+def test_shared_symbol_uses_the_configured_default(
+    raw: str, marks: list[str], expected: str, flagged: bool
+) -> None:
+    parsed = normalize_currency(raw, marks, defaults=DEFAULTS)
+
+    assert parsed.value == expected
+    if flagged:
+        assert parsed.issue is not None and parsed.issue.code == RuleCode.AMBIGUOUS_CURRENCY
+        assert parsed.issue.candidates[0] == expected  # the reading first, then alternatives
+        assert len(parsed.issue.candidates) > 1
+    else:
+        assert parsed.issue is None
+
+
+def test_a_symbol_without_a_default_stays_unresolved() -> None:
+    parsed = normalize_currency("kr", defaults=DEFAULTS)
+
     assert parsed.value is None
-    assert parsed.issue is not None and parsed.issue.code == RuleCode.INVALID_DATE
+    assert parsed.issue is not None and parsed.issue.code == RuleCode.UNKNOWN_CURRENCY
+
+
+def test_the_default_never_overrides_a_conflict() -> None:
+    parsed = normalize_currency("$", ["€"], defaults=DEFAULTS)
+
+    assert parsed.value is None
+    assert parsed.issue is not None and parsed.issue.code == RuleCode.UNKNOWN_CURRENCY
+
+
+@pytest.mark.parametrize("raw", ["৳", "Tk", "Tk.", "TK", "Taka", "taka", "BDT", "টাকা"])
+def test_taka_in_every_spelling(raw: str) -> None:
+    assert normalize_currency(raw).value == "BDT"
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("1,000 টাকা", Decimal(1000)),
+        ("৳ 1,00,000/-", Decimal(100000)),
+        ("Tk. 500 only", Decimal(500)),
+    ],
+)
+def test_taka_amounts_with_the_bangla_word(raw: str, expected: Decimal) -> None:
+    assert parse_amount(raw).value == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("$=USD", {"$": "USD"}),
+        (" $ = usd , ¥=JPY, Rs=INR ", {"$": "USD", "¥": "JPY", "RS": "INR"}),
+        ("", {}),
+    ],
+)
+def test_parse_currency_defaults(text: str, expected: dict[str, str]) -> None:
+    assert parse_currency_defaults(text) == expected
+
+
+@pytest.mark.parametrize("text", ["$=EUR", "@=USD", "$USD", "=USD"])
+def test_bad_currency_defaults_are_rejected(text: str) -> None:
+    with pytest.raises(ValueError):
+        parse_currency_defaults(text)

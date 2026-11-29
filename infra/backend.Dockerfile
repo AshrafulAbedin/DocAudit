@@ -53,10 +53,18 @@ CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-ser
 
 # --- worker ------------------------------------------------------------------------------
 FROM base AS worker
-# tesseract-ocr pulls in the English and orientation (osd) language data.
+# tesseract-ocr pulls in English and orientation (osd); -ben adds Bengali. Debian ships
+# quantized `tessdata_fast` (836 KB for Bengali), which struggles with Bengali conjuncts
+# and vowel signs, so we replace eng and ben with full float32 `tessdata_best` (pinned
+# to tag 4.1.0: ~15.4 MB eng, ~11.0 MB ben).
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends tesseract-ocr \
-    && rm -rf /var/lib/apt/lists/*
+    && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-ben \
+    && rm -rf /var/lib/apt/lists/* \
+    && python -c "import pathlib, urllib.request; \
+base = 'https://github.com/tesseract-ocr/tessdata_best/raw/4.1.0'; \
+dest = pathlib.Path('/usr/share/tesseract-ocr/5/tessdata'); \
+[urllib.request.urlretrieve(f'{base}/{lang}.traineddata', dest / f'{lang}.traineddata') for lang in ('eng', 'ben')]; \
+assert all((dest / f'{lang}.traineddata').stat().st_size > 4_000_000 for lang in ('eng', 'ben'))"
 # Parallelism comes from Celery processes; one thread per Tesseract call avoids
 # oversubscribing the CPU (Tesseract's own advice for parallel runs).
 ENV OMP_THREAD_LIMIT=1 \

@@ -22,21 +22,24 @@ export function ApiStatus({ className }: { className?: string }) {
         <span
           role="status"
           aria-live="polite"
-          className={cn("inline-flex items-center gap-2 text-[13px] font-medium", className)}
+          className={cn(
+            "inline-flex h-8 items-center gap-2 rounded-full border bg-card px-3 font-mono text-[0.6875rem] tracking-[0.08em] text-muted-foreground uppercase",
+            className,
+          )}
         >
           <span
             aria-hidden
             className={cn(
-              "size-2 rounded-full",
+              "size-1.5 rounded-full",
               isPending && "bg-current opacity-50",
-              online && "animate-pulse-ring bg-[#4ade80] text-[#4ade80]",
-              !isPending && !online && "bg-[#f08a8a]",
+              online && "animate-pulse-ring bg-success text-success",
+              !isPending && !online && "bg-danger",
             )}
           />
           {label}
         </span>
       </TooltipTrigger>
-      <TooltipContent side="bottom">{hint}</TooltipContent>
+      <TooltipContent side="top">{hint}</TooltipContent>
     </Tooltip>
   );
 }

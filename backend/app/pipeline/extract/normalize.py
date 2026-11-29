@@ -13,9 +13,10 @@ guessed silently (AGENTS.md rule 1). Nothing here fixes or computes a value: OCR
                Bangladeshi taka: "Tk. 1,00,000/-" "৳ 5,000.00" "BDT 12,500.00 only" "5000/="
     currency   "USD" "€" "Tk" "Taka" "US$" "৳"  →  ISO-4217 code; "$" alone has many candidates
 
-English only (owner's decision): English month names, ASCII digits (full-width digits are
-folded to ASCII). Numbers or dates written in other scripts, e.g. Bengali digits, are
-INVALID rather than read, until that is decided and tested.
+Digits: Bangla digits (U+09E6-U+09EF), and decimal digits of any other script, are read as the ASCII
+digits they stand for (Bangla "1,00,000" → 100000; owner's decision 2026-11-28, for Bangladeshi
+challans and bills). Full-width digits are folded too. The raw value keeps the printed
+digits. Month names are English only.
 
 Why not dateparser: it fills a missing day or year from today's date and accepts relative
 dates ("yesterday"), which would invent values.
@@ -25,7 +26,7 @@ dates ("yesterday"), which would invent values.
 
 import re
 import unicodedata
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
@@ -71,6 +72,13 @@ _NO_FRACTION_MARK = re.compile(r"(?<=[0-9])\s*=?/\s*[-=]")
 _ONLY = re.compile(r"\s+only\.?$", re.IGNORECASE)  # "Tk. 12,500.00 only"
 
 
+_DIGITS: Final = {
+    cp: str(unicodedata.decimal(chr(cp)))
+    for cp in range(0x80, 0x1FBFA)
+    if chr(cp).isdecimal() and unicodedata.decimal(chr(cp), None) is not None
+}
+
+
 def _has_foreign_digits(text: str) -> bool:
     return any(ch.isdigit() and not ch.isascii() for ch in text)
 
@@ -84,7 +92,9 @@ class _Split:
 
 def _clean(raw: str) -> str:
     # NFKC: no-break and thin spaces → space, full-width digits → ASCII, "￥" → "¥".
-    return unicodedata.normalize("NFKC", raw).strip()
+    # Then every other script's decimal digits (Bangla U+09E6-U+09EF ...) → ASCII.
+    text = unicodedata.normalize("NFKC", raw).strip()
+    return text.translate(_DIGITS) if not text.isascii() else text
 
 
 def _split_number(raw: str) -> _Split | None:
@@ -309,6 +319,7 @@ _CURRENCY_TOKENS: Final[dict[str, tuple[str, ...]]] = {
     "৳": ("BDT",),
     "TK": ("BDT",),
     "TAKA": ("BDT",),
+    "টাকা": ("BDT",),  # "taka" in Bangla
     "₹": ("INR",),
     "₨": _RUPEE_COUNTRIES,
     "RS": _RUPEE_COUNTRIES,
@@ -358,9 +369,35 @@ def lookup_currency(raw: str) -> tuple[str, ...] | None:
     return _CURRENCY_TOKENS.get(key)
 
 
-def normalize_currency(raw: str | None, amount_marks: Sequence[str] = ()) -> Parsed[str]:
+def parse_currency_defaults(text: str) -> dict[str, str]:
+    """`CURRENCY_DEFAULTS` ("$=USD, ¥=JPY") as {symbol key: ISO code}. Raises ValueError for
+    an unknown symbol, or a code the symbol can't mean ("$=EUR")."""
+    defaults: dict[str, str] = {}
+    for entry in text.split(","):
+        if not entry.strip():
+            continue
+        symbol, sep, code = entry.partition("=")
+        candidates = lookup_currency(symbol) if symbol.strip() else None
+        code = code.strip().upper()
+        if not sep or candidates is None:
+            raise ValueError(f"not a currency symbol: {symbol.strip()!r}")
+        if code not in candidates:
+            raise ValueError(f"{symbol.strip()!r} can't mean {code!r} (it can mean {candidates})")
+        defaults[_currency_key(symbol)] = code
+    return defaults
+
+
+def normalize_currency(
+    raw: str | None,
+    amount_marks: Sequence[str] = (),
+    defaults: Mapping[str, str] | None = None,
+) -> Parsed[str]:
     """The ISO code for the printed currency. Currency text printed with the amounts can
-    settle an ambiguous symbol ("$" + "USD 1,240.00" → USD) or reveal a conflict."""
+    settle an ambiguous symbol ("$" + "USD 1,240.00" → USD) or reveal a conflict.
+
+    `defaults` (from CURRENCY_DEFAULTS): what a shared symbol means when nothing printed
+    settles it. The code is then stored, flagged AMBIGUOUS_CURRENCY with the alternatives,
+    like an ambiguous date read in the default order."""
     if raw is None or not raw.strip():
         return Parsed(None)
     candidates = lookup_currency(raw)
@@ -382,6 +419,17 @@ def normalize_currency(raw: str | None, amount_marks: Sequence[str] = ()) -> Par
         possible = narrowed
     if len(possible) == 1:
         return Parsed(possible[0])
+    default = (defaults or {}).get(_currency_key(raw))
+    if default in possible:
+        others = [code for code in possible if code != default]
+        return Parsed(
+            default,
+            Issue(
+                RuleCode.AMBIGUOUS_CURRENCY,
+                f"Read as {default}, the configured default for this symbol",
+                candidates=(default, *others),
+            ),
+        )
     return Parsed(
         None,
         Issue(
@@ -605,6 +653,7 @@ def normalize_invoice(
     *,
     default_date_order: DateOrder = "DMY",
     decimal_separator: Separator | None = None,
+    currency_defaults: Mapping[str, str] | None = None,
 ) -> NormalizedInvoice:
     """`decimal_separator`: when the source settles it (Excel numeric cells are always
     written with "."); otherwise it is inferred from the invoice's own numbers."""
@@ -672,7 +721,10 @@ def normalize_invoice(
         discount=money["discount"],
         shipping=money["shipping"],
         total=money["total"],
-        currency=keep("currency", normalize_currency(header["currency"].value, marks)),
+        currency=keep(
+            "currency",
+            normalize_currency(header["currency"].value, marks, defaults=currency_defaults),
+        ),
         line_items=line_items,
         issues=tuple(issues),
         decimal_separator=separator,

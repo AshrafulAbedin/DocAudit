@@ -4,7 +4,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.db.enums import ExtractionMethod, InvoiceStatus, IssueSeverity
+from app.db.enums import DocumentKind, ExtractionMethod, InvoiceStatus, IssueSeverity
 from app.schemas.common import Money, Number
 
 
@@ -53,6 +53,7 @@ class InvoiceSummary(BaseModel):
     customer_name: str | None
     total: Money | None
     currency: str | None
+    document_kind: DocumentKind
     status: InvoiceStatus
     version: int
     created_at: datetime

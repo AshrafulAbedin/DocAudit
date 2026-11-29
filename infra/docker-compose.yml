@@ -107,6 +107,10 @@ services:
       dockerfile: ../infra/backend.Dockerfile
       target: worker
     image: docaudit-worker:local
+    # Lets the worker reach a host-side Ollama server (http://host.docker.internal:11434)
+    # when OCR_ENGINE=hybrid or ollama is enabled on Linux as well as Windows/macOS.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     # prefork pool (Linux). Each process OCRs one page at a time; raise with more CPU cores.
     command:
       - celery

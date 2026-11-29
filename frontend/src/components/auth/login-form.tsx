@@ -34,13 +34,10 @@ export function LoginForm() {
     );
   }
 
-  const inputClass =
-    "h-11 w-full rounded-[10px] border bg-background px-3 text-[15px] shadow-xs outline-none transition-[border-color,box-shadow] focus-visible:border-brand focus-visible:ring-3 focus-visible:ring-brand/20";
-
   return (
-    <form onSubmit={submit} className="space-y-5" noValidate>
+    <form onSubmit={submit} className="space-y-6" noValidate>
       <div className="space-y-2">
-        <label htmlFor="email" className="text-sm font-semibold">
+        <label htmlFor="email" className="block text-sm font-medium">
           Email
         </label>
         <input
@@ -51,11 +48,11 @@ export function LoginForm() {
           autoFocus
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          className={inputClass}
+          className="field"
         />
       </div>
       <div className="space-y-2">
-        <label htmlFor="password" className="text-sm font-semibold">
+        <label htmlFor="password" className="block text-sm font-medium">
           Password
         </label>
         <div className="relative">
@@ -66,7 +63,7 @@ export function LoginForm() {
             required
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className={`${inputClass} pe-11`}
+            className="field pe-12"
           />
           <button
             type="button"
@@ -74,7 +71,7 @@ export function LoginForm() {
             aria-label={showPassword ? "Hide password" : "Show password"}
             aria-pressed={showPassword}
             aria-controls="password"
-            className="absolute inset-y-0 end-0 flex w-11 items-center justify-center rounded-e-[10px] text-muted-foreground transition-colors hover:text-brand-text focus-visible:text-brand-text focus-visible:outline-none"
+            className="absolute inset-y-0 end-0 flex w-12 items-center justify-center rounded-e-[0.875rem] text-muted-foreground transition-colors hover:text-foreground focus-visible:text-foreground"
           >
             {showPassword ? (
               <EyeOff className="size-[1.1rem]" strokeWidth={1.75} aria-hidden />
@@ -86,14 +83,14 @@ export function LoginForm() {
       </div>
 
       {loginMutation.isError && (
-        <p role="alert" className="rounded-[10px] bg-danger-soft px-3 py-2 text-sm text-danger">
+        <p role="alert" className="animate-rise rounded-2xl bg-danger-soft px-4 py-3 text-sm text-danger">
           {message(loginMutation.error)}
         </p>
       )}
 
       <Button
         type="submit"
-        className="h-11 w-full rounded-[10px] text-[15px] font-semibold"
+        className="w-full"
         disabled={loginMutation.isPending || !email.trim() || !password}
       >
         {loginMutation.isPending ? (

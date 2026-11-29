@@ -27,9 +27,10 @@ export function RequireAuth({ children, role = "viewer" }: { children: ReactNode
   if (session === null) return null;
   if (!hasRole(session, role)) {
     return (
-      <div className="mx-auto max-w-[82rem] px-4 py-16 sm:px-6">
-        <h1 className="text-2xl font-bold text-heading">Not available for your role</h1>
-        <p className="mt-2 text-muted-foreground">
+      <div className="surface max-w-2xl space-y-4 p-8 sm:p-10">
+        <p className="eyebrow">Access</p>
+        <h2 className="display text-3xl sm:text-4xl">Not available for your role.</h2>
+        <p className="leading-relaxed text-muted-foreground">
           This needs the <strong>{role}</strong> role; you are logged in as{" "}
           <strong>{session.user.role}</strong>. Ask an admin to change it.
         </p>

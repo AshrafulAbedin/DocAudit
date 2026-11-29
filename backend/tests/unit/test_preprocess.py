@@ -132,3 +132,75 @@ def test_prepare_leaves_a_clean_300_dpi_page_alone() -> None:
     prepared = preprocess.prepare(gray(), dpi=300, detect_rotation=lambda _: 0)
 
     assert prepared.info == {}
+
+
+def test_estimate_noise_distinguishes_clean_from_noisy() -> None:
+    assert preprocess.estimate_noise(gray()) < preprocess.NOISE_SIGMA_THRESHOLD
+    assert preprocess.estimate_noise(gray(noise=15)) >= preprocess.NOISE_SIGMA_THRESHOLD
+    assert preprocess.estimate_noise(gray(noise=40)) >= preprocess.NOISE_SIGMA_THRESHOLD
+
+
+def on_white_page(scan: preprocess.Gray) -> preprocess.Gray:
+    """A scan covering the top third of a larger, perfectly white PDF page."""
+    page = np.full((scan.shape[0] * 3, scan.shape[1] + 200), 255, dtype=np.uint8)
+    page[50 : 50 + scan.shape[0], 100 : 100 + scan.shape[1]] = scan
+    return page
+
+
+def test_estimate_noise_ignores_white_page_margins() -> None:
+    # Regression: the white two thirds of the page pulled the median to 0, so a noisy scan
+    # inside a PDF wasn't denoised and Tesseract read nothing (test_real_ocr_end_to_end).
+    noisy = on_white_page(gray(noise=20))
+    clean = on_white_page(gray())
+    assert preprocess.estimate_noise(noisy) >= preprocess.NOISE_SIGMA_THRESHOLD
+    assert preprocess.estimate_noise(clean) < preprocess.NOISE_SIGMA_THRESHOLD
+    assert preprocess.prepare(noisy, dpi=300).info.get("denoised") is True
+    assert "denoised" not in preprocess.prepare(clean, dpi=300).info
+
+
+def test_estimate_noise_of_a_blank_page_is_zero() -> None:
+    assert preprocess.estimate_noise(np.full((100, 100), 255, dtype=np.uint8)) == 0.0
+
+
+def test_prepare_skips_median_blur_on_clean_pages_to_keep_thin_dots() -> None:
+    """1px dots (Bengali nukta, anusvara, decimal points) survive on clean pages."""
+    page = np.full((400, 400), 255, np.uint8)
+    page[200, 200] = 0  # single dark pixel (medianBlur would erase it to 255)
+
+    prepared = preprocess.prepare(page, dpi=300, detect_rotation=lambda _: 0)
+
+    assert prepared.image[200, 200] == 0
+    assert "denoised" not in prepared.info
+
+
+def test_prepare_flattens_shadow_and_denoises_degraded_scans() -> None:
+    prepared = preprocess.prepare(gray(shade=True, noise=25), dpi=300, detect_rotation=lambda _: 0)
+
+    assert prepared.info.get("background_normalized") is True
+    assert prepared.info.get("denoised") is True
+
+
+def test_enhance_contrast_darkens_faint_ink_without_touching_clean_or_blank() -> None:
+    clean = gray()
+    assert preprocess.enhance_contrast(clean) is clean
+
+    blank = np.full((200, 200), 240, np.uint8)
+    assert preprocess.enhance_contrast(blank) is blank
+
+    # Faint carbon-copy / thermal receipt: ink at 140 on paper at 235
+    faint = np.full((300, 300), 235, np.uint8)
+    faint[100:130, 50:250] = 140
+    stretched = preprocess.enhance_contrast(faint)
+
+    assert stretched is not faint
+    assert int(stretched[115, 150]) < 40
+    assert int(stretched[10, 10]) >= 250
+
+
+def test_add_border_pads_with_white() -> None:
+    img = np.zeros((20, 30), np.uint8)
+    padded = preprocess.add_border(img, px=10)
+
+    assert padded.shape == (40, 50)
+    assert int(padded[0, 0]) == 255
+    assert int(padded[10, 10]) == 0

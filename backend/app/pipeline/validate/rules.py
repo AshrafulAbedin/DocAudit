@@ -23,12 +23,25 @@ from decimal import Decimal
 from typing import Any, Final
 
 from app.core.money import money_text, plain_number
-from app.db.enums import IssueSeverity
+from app.db.enums import DocumentKind, IssueSeverity
 from app.pipeline.extract.normalize import NormalizedInvoice
 from app.pipeline.validate.codes import SEVERITY, FieldIssue, RuleCode
 
 REQUIRED_FIELDS: Final = ("invoice_number", "invoice_date", "supplier_name", "total", "currency")
 OPTIONAL_FIELDS: Final = ("customer_name", "subtotal", "tax")
+# A delivery challan lists goods sent, without prices: no amounts or currency are expected.
+CHALLAN_REQUIRED_FIELDS: Final = ("invoice_number", "invoice_date", "supplier_name")
+CHALLAN_OPTIONAL_FIELDS: Final = ("customer_name",)
+
+
+def required_fields(kind: DocumentKind = DocumentKind.INVOICE) -> tuple[str, ...]:
+    return CHALLAN_REQUIRED_FIELDS if kind is DocumentKind.DELIVERY_CHALLAN else REQUIRED_FIELDS
+
+
+def optional_fields(kind: DocumentKind = DocumentKind.INVOICE) -> tuple[str, ...]:
+    return CHALLAN_OPTIONAL_FIELDS if kind is DocumentKind.DELIVERY_CHALLAN else OPTIONAL_FIELDS
+
+
 HALF_CENT: Final = Decimal("0.005")
 MIN_LINE_TOLERANCE: Final = Decimal("0.01")
 MIN_SUM_TOLERANCE: Final = Decimal("0.02")
@@ -99,14 +112,18 @@ def _field_root(path: str | None) -> str | None:
 # --- the rules -----------------------------------------------------------------------------
 
 
-def missing_fields(inv: NormalizedInvoice, already_reported: set[str]) -> Iterable[Finding]:
-    for name in REQUIRED_FIELDS:
+def missing_fields(
+    inv: NormalizedInvoice,
+    already_reported: set[str],
+    kind: DocumentKind = DocumentKind.INVOICE,
+) -> Iterable[Finding]:
+    for name in required_fields(kind):
         if getattr(inv, name) is None and name not in already_reported:
             # The field name is stored and shown next to the message: don't repeat it here.
             yield Finding(RuleCode.MISSING_REQUIRED_FIELD, name, "Required, but not found")
-    for name in OPTIONAL_FIELDS:
+    for name in optional_fields(kind):
         if getattr(inv, name) is None and name not in already_reported:
-            yield Finding(RuleCode.MISSING_OPTIONAL_FIELD, name, "Not on the invoice")
+            yield Finding(RuleCode.MISSING_OPTIONAL_FIELD, name, "Not on the document")
 
 
 def negative_amounts(inv: NormalizedInvoice) -> Iterable[Finding]:
@@ -218,9 +235,11 @@ def future_date(inv: NormalizedInvoice, today: date) -> Iterable[Finding]:
 
 
 def low_confidence(
-    confidence: Mapping[str, float], ocr_confidence: Decimal | None
+    confidence: Mapping[str, float],
+    ocr_confidence: Decimal | None,
+    kind: DocumentKind = DocumentKind.INVOICE,
 ) -> Iterable[Finding]:
-    for name in REQUIRED_FIELDS:
+    for name in required_fields(kind):
         value = confidence.get(name)
         if value is not None and 0 < value < MIN_FIELD_CONFIDENCE:
             yield Finding(
@@ -254,19 +273,20 @@ def check_invoice(
     confidence: Mapping[str, float] | None = None,
     ocr_confidence: Decimal | None = None,
     segmentation_uncertain: bool = False,
+    kind: DocumentKind = DocumentKind.INVOICE,
 ) -> list[Finding]:
     """All findings for one invoice: the extraction issues (`prior`: evidence check and
     normalizing) plus every rule. `today` is passed in so results are reproducible."""
     findings = [from_field_issue(issue) for issue in (*prior, *inv.issues)]
     reported = {f.field for f in findings if f.field is not None}
-    findings.extend(missing_fields(inv, reported))
+    findings.extend(missing_fields(inv, reported, kind))
     findings.extend(negative_amounts(inv))
     findings.extend(line_math(inv))
     findings.extend(line_sum(inv))
     findings.extend(total_math(inv))
     findings.extend(tax_rate(inv))
     findings.extend(future_date(inv, today))
-    findings.extend(low_confidence(confidence or {}, ocr_confidence))
+    findings.extend(low_confidence(confidence or {}, ocr_confidence, kind))
     if segmentation_uncertain:
         findings.append(
             Finding(
@@ -278,14 +298,14 @@ def check_invoice(
     return findings
 
 
-def needs_review(findings: Iterable[Finding]) -> bool:
+def needs_review(findings: Iterable[Finding], kind: DocumentKind = DocumentKind.INVOICE) -> bool:
     """DESIGN.md: any error, or any warning on a required field (plus a few invoice-wide
     warnings that make the whole record doubtful)."""
     for finding in findings:
         if finding.severity is IssueSeverity.ERROR:
             return True
         if finding.severity is IssueSeverity.WARNING and (
-            _field_root(finding.field) in REQUIRED_FIELDS or finding.code in REVIEW_WARNINGS
+            _field_root(finding.field) in required_fields(kind) or finding.code in REVIEW_WARNINGS
         ):
             return True
     return False

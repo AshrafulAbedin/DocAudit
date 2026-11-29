@@ -12,33 +12,23 @@ const Toaster = ({ ...props }: ToasterProps) => {
       theme={theme as ToasterProps["theme"]}
       className="toaster group"
       icons={{
-        success: (
-          <CircleCheckIcon className="size-4" />
-        ),
-        info: (
-          <InfoIcon className="size-4" />
-        ),
-        warning: (
-          <TriangleAlertIcon className="size-4" />
-        ),
-        error: (
-          <OctagonXIcon className="size-4" />
-        ),
-        loading: (
-          <Loader2Icon className="size-4 animate-spin" />
-        ),
+        success: <CircleCheckIcon className="size-4 text-success" strokeWidth={1.75} />,
+        info: <InfoIcon className="size-4 text-info" strokeWidth={1.75} />,
+        warning: <TriangleAlertIcon className="size-4 text-warning" strokeWidth={1.75} />,
+        error: <OctagonXIcon className="size-4 text-danger" strokeWidth={1.75} />,
+        loading: <Loader2Icon className="size-4 animate-spin" strokeWidth={1.75} />,
       }}
       style={
         {
           "--normal-bg": "var(--popover)",
           "--normal-text": "var(--popover-foreground)",
           "--normal-border": "var(--border)",
-          "--border-radius": "var(--radius)",
+          "--border-radius": "1.125rem",
         } as React.CSSProperties
       }
       toastOptions={{
         classNames: {
-          toast: "cn-toast",
+          toast: "cn-toast !shadow-md !text-sm !font-sans",
         },
       }}
       {...props}

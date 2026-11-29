@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from app.db.enums import IssueSeverity
+from app.db.enums import DocumentKind, IssueSeverity
 from app.pipeline.extract.normalize import NormalizedInvoice, NormalizedLineItem
 from app.pipeline.validate.codes import SEVERITY, FieldIssue, RuleCode
 from app.pipeline.validate.rules import (
@@ -337,3 +337,48 @@ def test_line_math_on_credit_notes(line_item: NormalizedLineItem, flagged: bool)
     inv = invoice(line_items=(line_item,), subtotal=amount, tax=D(0), total=amount)
     found = codes(check_invoice(inv, today=TODAY))
     assert (RuleCode.LINE_AMOUNT_MISMATCH in found) is flagged
+
+
+# --- delivery challans: goods without prices -------------------------------------------------
+
+
+def challan(**changes: Any) -> NormalizedInvoice:
+    return invoice(subtotal=None, tax=None, total=None, currency=None, line_items=(), **changes)
+
+
+def test_a_challan_without_amounts_is_complete() -> None:
+    findings = check_invoice(challan(), today=TODAY, kind=DocumentKind.DELIVERY_CHALLAN)
+
+    assert findings == []
+    assert not needs_review(findings, DocumentKind.DELIVERY_CHALLAN)
+
+
+def test_the_same_record_as_an_invoice_is_missing_its_total() -> None:
+    findings = check_invoice(challan(), today=TODAY)
+
+    assert {(f.code, f.field) for f in findings} >= {
+        (RuleCode.MISSING_REQUIRED_FIELD, "total"),
+        (RuleCode.MISSING_REQUIRED_FIELD, "currency"),
+    }
+    assert needs_review(findings)
+
+
+@pytest.mark.parametrize("field", ["invoice_number", "invoice_date", "supplier_name"])
+def test_a_challan_still_needs_its_number_date_and_sender(field: str) -> None:
+    findings = check_invoice(
+        challan(**{field: None}), today=TODAY, kind=DocumentKind.DELIVERY_CHALLAN
+    )
+
+    assert (RuleCode.MISSING_REQUIRED_FIELD, field) in [(f.code, f.field) for f in findings]
+    assert needs_review(findings, DocumentKind.DELIVERY_CHALLAN)
+
+
+def test_a_challan_without_receiver_is_only_noted() -> None:
+    findings = check_invoice(
+        challan(customer_name=None), today=TODAY, kind=DocumentKind.DELIVERY_CHALLAN
+    )
+
+    assert [(f.code, f.field) for f in findings] == [
+        (RuleCode.MISSING_OPTIONAL_FIELD, "customer_name")
+    ]
+    assert not needs_review(findings, DocumentKind.DELIVERY_CHALLAN)

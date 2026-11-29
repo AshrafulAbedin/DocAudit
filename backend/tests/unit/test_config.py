@@ -34,9 +34,12 @@ def test_sync_database_url_swaps_driver() -> None:
 
 
 def test_secrets_are_masked_in_repr() -> None:
-    settings = make_settings(anthropic_api_key="sk-real-key", jwt_secret="s3cret")
+    settings = make_settings(
+        anthropic_api_key="sk-real-key", gemini_api_key="AIza-real-key", jwt_secret="s3cret"
+    )
 
     assert "sk-real-key" not in repr(settings)
+    assert "AIza-real-key" not in repr(settings)
     assert "s3cret" not in repr(settings)
 
 
@@ -75,3 +78,11 @@ def test_production_accepts_real_jwt_secret() -> None:
     settings = make_settings(app_env="production", jwt_secret="x" * 48)
 
     assert settings.app_env == "production"
+
+
+def test_currency_defaults_are_checked_at_startup(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert Settings(_env_file=None).currency_default_map == {"$": "USD"}
+    monkeypatch.setenv("CURRENCY_DEFAULTS", "$=EUR")  # "$" never means EUR
+
+    with pytest.raises(ValidationError, match="can't mean"):
+        Settings(_env_file=None)

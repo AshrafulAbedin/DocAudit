@@ -23,3 +23,24 @@ class TokenResponse(BaseModel):
     token_type: str = "bearer"  # noqa: S105 (the OAuth2 token type, not a secret)
     expires_in: int  # seconds
     user: UserOut
+
+
+class FirebaseLoginRequest(BaseModel):
+    """A Firebase ID token (`await user.getIdToken()` in the browser)."""
+
+    id_token: str = Field(min_length=20, max_length=8192)
+
+
+class FirebaseWebConfig(BaseModel):
+    """The public Firebase web app config the browser initialises the SDK with."""
+
+    api_key: str
+    auth_domain: str
+    project_id: str
+    app_id: str | None
+
+
+class AuthConfig(BaseModel):
+    """What the login page may offer. `firebase` null: DocAudit passwords only."""
+
+    firebase: FirebaseWebConfig | None

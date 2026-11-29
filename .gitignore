@@ -21,6 +21,9 @@ dist/
 .coverage.*
 coverage.xml
 htmlcov/
+backend/test-results/
+frontend/test-results/
+frontend/coverage/
 
 # --- uploaded documents / generated data (keep the folders, not the contents) ---
 backend/storage/
@@ -48,6 +51,30 @@ Thumbs.db
 # ...except LLM prompts: they are code (loaded at runtime), the app fails without them.
 !backend/app/pipeline/extract/prompts/*.md
 !README.md
+# ...and the docs that ship with the repo (AI_DISCLOSURE and PROMPTS are deliverables).
+!/DESIGN.md
+!/AGENTS.md
+!/PLAN.md
+!/docs/**/*.md
+# Private working notes stay out (unfinished work, the demo script).
+/docs/BUILD_GUIDE.md
+/NOT_DONE.md
+/DEMO.md
+/TODO.md
+!/eval/reports/*.md
 # --- evaluation: the dataset is generated (deterministic: eval/generate_dataset.py) ---
 eval/data/files/
 eval/data/manifest.json
+/dummy_files
+# --- more secrets, defensively ---
+*.p12
+*.pfx
+*.jks
+id_rsa*
+id_ed25519*
+credentials*.json
+service-account*.json
+*.sqlite
+*.sqlite3
+*.db
+.claude/

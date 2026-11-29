@@ -7,23 +7,37 @@ Errors:
   * `OcrPageError`: this one page failed (timeout, Tesseract error). The caller records it
     and carries on with the other pages.
 
-Settings measured on synthetic scans: `--psm 3` (automatic layout) beat `--psm 4/6/11`
-(single block / column / sparse text: down to 17% of words on a shadowed, skewed page), and
-passing `--dpi 300` made the same page *worse* (94% -> 83% of words), so neither is used.
+Settings measured on synthetic scans: `--oem 1 --psm 3` (LSTM + automatic layout) with
+`preserve_interword_spaces=1` is the primary pass; when a page comes back with low
+confidence (common on dense Bengali forms, tables, or faint photos), `--psm 6` and an
+Otsu-binarized `--psm 3` fallback are tried and the higher-quality result is kept.
 """
 
+import logging
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any, Protocol
 
+import numpy as np
 import pytesseract
 
-from app.pipeline.ocr.preprocess import Gray
+from app.pipeline.ingest.text import usable_char_count
+from app.pipeline.ocr.preprocess import Gray, add_border, binarize, needs_border
+
+logger = logging.getLogger(__name__)
 
 # Below this the orientation guess is not trusted (clear pages score ~2.5-3).
 MIN_ORIENTATION_CONFIDENCE = 2.0
 TWO_PLACES = Decimal("0.01")
+# Trigger fallback passes when the primary --psm 3 pass looks weak on a non-blank page.
+RETRY_CONFIDENCE_THRESHOLD = Decimal("72.00")
+MIN_FALLBACK_CONFIDENCE = Decimal("55.00")
+RETRY_MIN_WORDS = 8
+MIN_NON_BLANK_STD = 2.0
+FALLBACK_IMPROVEMENT_FACTOR = 1.10
+
+_BASE_CONFIG = "--oem 1 -c preserve_interword_spaces=1"
 
 
 class OcrUnavailableError(Exception):
@@ -39,6 +53,7 @@ class OcrOutput:
     text: str
     confidence: Decimal | None  # mean word confidence 0-100; None when no words were found
     word_count: int
+    meta: dict[str, Any] = field(default_factory=dict, compare=False)
 
 
 class OcrEngine(Protocol):
@@ -47,26 +62,128 @@ class OcrEngine(Protocol):
     def detect_rotation(self, image: Gray) -> int: ...
 
 
+def _needs_retry(output: OcrOutput, image: Gray) -> bool:
+    if float(np.std(image)) < MIN_NON_BLANK_STD:
+        return False
+    return (
+        output.confidence is None
+        or output.confidence < RETRY_CONFIDENCE_THRESHOLD
+        or output.word_count < RETRY_MIN_WORDS
+    )
+
+
+def _quality_score(output: OcrOutput) -> float:
+    """Rank competing OCR passes: real letters/digits (incl. Bengali) weighted quadratically
+    by confidence so low-confidence garbage tokens cannot outscore real words."""
+    usable = usable_char_count(output.text)
+    if usable == 0 or output.confidence is None:
+        return 0.0
+    conf_ratio = float(output.confidence) / 100.0
+    return usable * (conf_ratio**2)
+
+
+def _is_better_fallback(attempt: OcrOutput, best: OcrOutput) -> bool:
+    """Accept a retry pass only when it is genuinely confident and materially better."""
+    if attempt.confidence is None or attempt.confidence < MIN_FALLBACK_CONFIDENCE:
+        return False
+    attempt_score = _quality_score(attempt)
+    if attempt_score <= 0:
+        return False
+    best_score = _quality_score(best)
+    if best_score == 0:
+        return True
+    best_conf = best.confidence if best.confidence is not None else Decimal(0)
+    if attempt.confidence < best_conf - Decimal("5.00"):
+        return False
+    return attempt_score > best_score * FALLBACK_IMPROVEMENT_FACTOR
+
+
 class TesseractEngine:
-    def __init__(self, cmd: str, languages: str, timeout_s: float) -> None:
+    """`languages`: Tesseract codes joined by "+" ("eng+ben"). Those not installed are left
+    out with a warning (a dev machine may only have English); if none is installed, every
+    page would fail, so that is `OcrUnavailableError`."""
+
+    def __init__(
+        self,
+        cmd: str,
+        languages: str,
+        timeout_s: float,
+        *,
+        retry_on_low_confidence: bool = True,
+    ) -> None:
         self.cmd = cmd
         self.languages = languages
         self.timeout_s = timeout_s
+        self.retry_on_low_confidence = retry_on_low_confidence
+        self._usable: str | None = None  # `languages` minus missing ones, found on first use
+
+    def usable_languages(self) -> str:
+        if self._usable is None:
+            wanted = [code for code in self.languages.split("+") if code.strip()]
+            try:
+                installed = set(self._call(pytesseract.get_languages, config=""))
+            except OcrPageError:
+                installed = set(wanted)  # can't list them: let Tesseract decide per page
+            usable = [code for code in wanted if code in installed]
+            if not usable:
+                raise OcrUnavailableError("tesseract language data missing")
+            missing = [code for code in wanted if code not in installed]
+            if missing:
+                logger.warning(
+                    "tesseract language data not installed, left out",
+                    extra={"missing": missing, "using": usable},
+                )
+            self._usable = "+".join(usable)
+        return self._usable
 
     def version(self) -> str:
         """Fails fast with `OcrUnavailableError` if the binary can't run."""
         return str(self._call(pytesseract.get_tesseract_version))
 
-    def recognize(self, image: Gray) -> OcrOutput:
+    def _run_pass(self, image: Gray, psm: int) -> OcrOutput:
         data = self._call(
             pytesseract.image_to_data,
             image,
-            lang=self.languages,
-            config="--psm 3",  # fully automatic layout; measured best (see module docstring)
+            lang=self.usable_languages(),
+            config=f"{_BASE_CONFIG} --psm {psm}",
             output_type=pytesseract.Output.DICT,
             timeout=self.timeout_s,
         )
         return output_from_data(data)
+
+    def recognize(self, image: Gray) -> OcrOutput:
+        working = (
+            add_border(image, value=int(np.percentile(image, 90))) if needs_border(image) else image
+        )
+        best = self._run_pass(working, psm=3)
+        selected_mode = "psm3"
+
+        if self.retry_on_low_confidence and _needs_retry(best, image):
+            candidates: list[tuple[str, Gray, int]] = [
+                ("psm6", working, 6),
+                ("otsu_psm3", binarize(working), 3),
+            ]
+            for label, candidate_img, psm in candidates:
+                try:
+                    attempt = self._run_pass(candidate_img, psm=psm)
+                except OcrPageError:
+                    continue
+                if _is_better_fallback(attempt, best):
+                    best = attempt
+                    selected_mode = label
+                    if (
+                        best.confidence is not None
+                        and best.confidence >= RETRY_CONFIDENCE_THRESHOLD
+                        and best.word_count >= RETRY_MIN_WORDS
+                    ):
+                        break
+
+        return OcrOutput(
+            text=best.text,
+            confidence=best.confidence,
+            word_count=best.word_count,
+            meta={"ocr_engine": "tesseract", "ocr_pass": selected_mode},
+        )
 
     def detect_rotation(self, image: Gray) -> int:
         """Clockwise degrees (0/90/180/270) that make the page upright; 0 when unsure."""

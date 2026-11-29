@@ -23,6 +23,7 @@ from sqlalchemy import Select, and_, delete, false, or_, select
 from sqlalchemy.orm import Session
 
 from app.db.enums import (
+    DocumentKind,
     DocumentStatus,
     EventLevel,
     ExtractionMethod,
@@ -34,6 +35,7 @@ from app.db.session import SessionFactory, session_scope
 from app.pipeline.extract.columns import LLMHeaderMapper, sheet_invoices
 from app.pipeline.extract.evidence import EvidenceCheck, verify_evidence
 from app.pipeline.extract.invoice import ExtractionInputError, extract_invoice
+from app.pipeline.extract.kind import detect_kind
 from app.pipeline.extract.llm_client import LLMClient, LLMConfigError, LLMError, LLMUsage
 from app.pipeline.extract.normalize import (
     DateOrder,
@@ -41,6 +43,7 @@ from app.pipeline.extract.normalize import (
     Separator,
     normalize_invoice,
 )
+from app.pipeline.extract.rules_client import RULES_MODEL
 from app.pipeline.extract.schema import HEADER_FIELDS, LINE_ITEM_FIELDS, InvoiceFields
 from app.pipeline.extract.segment import LLMPageClassifier, segment_pages
 from app.pipeline.ingest.spreadsheet import SPREADSHEET_TYPES
@@ -64,6 +67,8 @@ DUPLICATE_CANDIDATES: Final = 50
 # estimate; unknown models report tokens without a cost.
 PRICES: Final[dict[str, tuple[Decimal, Decimal, Decimal, Decimal]]] = {
     "claude-opus-5-5": (Decimal(4), Decimal(20), Decimal("0.20"), Decimal(5)),
+    "gemini-2.5-flash": (Decimal("0.30"), Decimal("2.50"), Decimal("0.075"), Decimal(0)),
+    "gemini-2.5-flash-lite": (Decimal("0.10"), Decimal("0.40"), Decimal("0.025"), Decimal(0)),
 }
 
 
@@ -89,6 +94,7 @@ class _Candidate:
     raw_output: dict[str, Any] | None = None
     uncertain: bool = False
     ocr_confidence: Decimal | None = None
+    kind: DocumentKind = DocumentKind.INVOICE
 
 
 @dataclass(slots=True)
@@ -138,10 +144,14 @@ class _Page:
 
 
 def _from_pages(
-    pages: Sequence[_Page], llm: LLMClient | None, date_order: DateOrder, stats: ExtractionStats
+    pages: Sequence[_Page],
+    llm: LLMClient | None,
+    date_order: DateOrder,
+    currency_defaults: Mapping[str, str] | None,
+    stats: ExtractionStats,
 ) -> list[_Candidate]:
     if llm is None:
-        raise NoLLMConfigured("No LLM is configured (set ANTHROPIC_API_KEY)")
+        raise NoLLMConfigured("No LLM is configured (set ANTHROPIC_API_KEY or LLM_PROVIDER=rules)")
     classifier = LLMPageClassifier(llm)
     try:
         segments = segment_pages(pages, classifier)
@@ -165,8 +175,13 @@ def _from_pages(
         stats.llm_calls += 1
         stats.usage += extraction.usage
         stats.model = extraction.model
+        by_rules = extraction.model == RULES_MODEL  # no prompt was used
         verified = verify_evidence(extraction.fields, segment.pages)
-        if _is_empty(verified.fields):
+        kind = detect_kind(segment.pages)
+        # Nothing read: not an invoice (a photo, a letter)... unless its printed title says
+        # it is a challan. Then it is kept, empty, for a person to fill in from the image
+        # (handwritten challans often have no machine-readable value at all).
+        if _is_empty(verified.fields) and kind is not DocumentKind.DELIVERY_CHALLAN:
             stats.skipped.append("no_invoice")
             continue
         confidences = [
@@ -176,16 +191,21 @@ def _from_pages(
             _Candidate(
                 fields=verified.fields,
                 checks=verified.checks,
-                normalized=normalize_invoice(verified.fields, default_date_order=date_order),
+                normalized=normalize_invoice(
+                    verified.fields,
+                    default_date_order=date_order,
+                    currency_defaults=currency_defaults,
+                ),
                 prior=list(verified.issues),
-                method=ExtractionMethod.LLM,
+                method=ExtractionMethod.RULES if by_rules else ExtractionMethod.LLM,
                 page_start=segment.page_start,
                 page_end=segment.page_end,
                 model_name=extraction.model,
-                prompt_version=extraction.prompt_version,
+                prompt_version=None if by_rules else extraction.prompt_version,
                 raw_output=extraction.raw_output,
                 uncertain=segment.uncertain,
                 ocr_confidence=min(confidences) if confidences else None,
+                kind=kind,
             )
         )
     return candidates
@@ -196,6 +216,7 @@ def _from_sheets(
     llm: LLMClient | None,
     file_type: FileType,
     date_order: DateOrder,
+    currency_defaults: Mapping[str, str] | None,
     stats: ExtractionStats,
 ) -> list[_Candidate]:
     mapper = LLMHeaderMapper(llm) if llm is not None else None
@@ -216,6 +237,7 @@ def _from_sheets(
                             verified.fields,
                             default_date_order=date_order,
                             decimal_separator=separator,
+                            currency_defaults=currency_defaults,
                         ),
                         prior=list(verified.issues),
                         method=ExtractionMethod.SPREADSHEET,
@@ -321,6 +343,7 @@ def _new_invoice(
         field_confidence={name: value.confidence for name, value in header.items() if value.value},
         evidence=_evidence(c.fields, c.checks),
         extraction_method=c.method,
+        document_kind=c.kind,
         model_name=c.model_name,
         prompt_version=c.prompt_version,
         raw_output=c.raw_output,
@@ -470,6 +493,7 @@ def _save(
             confidence={name: v.confidence for name, v in candidate.fields.header().items()},
             ocr_confidence=candidate.ocr_confidence,
             segmentation_uncertain=candidate.uncertain,
+            kind=candidate.kind,
         )
         if copy_of is not None:
             findings.append(duplicate_file_finding(copy_of))
@@ -481,7 +505,8 @@ def _save(
     for invoice in saved:
         findings = findings_by_invoice[invoice.id]
         findings.extend(duplicate_findings(session, invoice))
-        invoice.status = InvoiceStatus.NEEDS_REVIEW if needs_review(findings) else InvoiceStatus.OK
+        blocking = needs_review(findings, invoice.document_kind)
+        invoice.status = InvoiceStatus.NEEDS_REVIEW if blocking else InvoiceStatus.OK
         session.add_all(issue_row(invoice.id, finding) for finding in findings)
     return saved
 
@@ -502,6 +527,7 @@ def extract_and_validate(
     llm: LLMClient | None,
     *,
     date_order: DateOrder = "DMY",
+    currency_defaults: Mapping[str, str] | None = None,
     today: date | None = None,
 ) -> StageResult | None:
     """None if the document disappeared meanwhile. Raises LLMError (incl. NoLLMConfigured)."""
@@ -524,9 +550,9 @@ def extract_and_validate(
 
     stats = ExtractionStats()
     if file_type in SPREADSHEET_TYPES:
-        candidates = _from_sheets(pages, llm, file_type, date_order, stats)
+        candidates = _from_sheets(pages, llm, file_type, date_order, currency_defaults, stats)
     else:
-        candidates = _from_pages(pages, llm, date_order, stats)
+        candidates = _from_pages(pages, llm, date_order, currency_defaults, stats)
 
     with session_scope(factory) as session:
         set_status(session, document_id, DocumentStatus.VALIDATING)

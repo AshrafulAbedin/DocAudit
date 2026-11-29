@@ -1,14 +1,13 @@
 import type { Metadata, Viewport } from "next";
-import { Cairo } from "next/font/google";
+import { Geist, Geist_Mono } from "next/font/google";
 
 import { Providers } from "@/components/providers";
-import { SiteFooter } from "@/components/site/site-footer";
-import { SiteHeader } from "@/components/site/site-header";
 
 import "./globals.css";
 
-// Cairo (SIL OFL), the typeface of the reference design. Variable font: all weights.
-const cairo = Cairo({ variable: "--font-cairo", subsets: ["latin"], display: "swap" });
+// Geist and Geist Mono (SIL OFL), variable fonts: every weight from one file each.
+const geist = Geist({ variable: "--font-geist", subsets: ["latin"], display: "swap" });
+const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"], display: "swap" });
 
 export const metadata: Metadata = {
   title: { default: "DocAudit", template: "%s · DocAudit" },
@@ -18,28 +17,34 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#0d4638" },
-    { media: "(prefers-color-scheme: dark)", color: "#0a0a0a" },
+    { media: "(prefers-color-scheme: light)", color: "#f5f4ef" },
+    { media: "(prefers-color-scheme: dark)", color: "#0d0d0c" },
   ],
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     // suppressHydrationWarning: next-themes sets the theme class before React hydrates.
-    <html lang="en" className={`${cairo.variable} h-full`} suppressHydrationWarning>
+    <html
+      lang="en"
+      className={`${geist.variable} ${geistMono.variable} h-full`}
+      suppressHydrationWarning
+    >
       <body className="flex min-h-full flex-col">
+        <div className="ambient" aria-hidden>
+          <span />
+          <span />
+          <span />
+        </div>
         <Providers>
           <a
             href="#main"
-            className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-card focus:px-4 focus:py-2 focus:shadow-md"
+            className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-full focus:border focus:bg-card focus:px-4 focus:py-2"
           >
             Skip to content
           </a>
-          <SiteHeader />
-          <main id="main" className="flex flex-1 flex-col">
-            {children}
-          </main>
-          <SiteFooter />
+          {/* header, <main id="main"> and footer come from the (public) / (workspace) layouts */}
+          {children}
         </Providers>
       </body>
     </html>

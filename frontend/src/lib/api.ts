@@ -9,6 +9,7 @@
  * backend (no CORS, no backend URL in the browser bundle). Every request carries the login
  * token; a 401 ends the session (the pages then send you to /login).
  */
+import type { FirebaseWebConfig } from "./firebase";
 import createClient, { type Middleware } from "openapi-fetch";
 
 import type { components, paths } from "./api-types";
@@ -90,6 +91,18 @@ export async function login(email: string, password: string): Promise<SessionUse
   return data.user;
 }
 
+/** What the login page may offer: the public Firebase web config, or null (passwords only). */
+export async function getAuthConfig(): Promise<{ firebase: FirebaseWebConfig | null }> {
+  return unwrap(await client.GET("/api/v1/auth/config"));
+}
+
+/** Trades a Firebase ID token for a DocAudit session. */
+export async function firebaseLogin(idToken: string): Promise<SessionUser> {
+  const data = unwrap(await client.POST("/api/v1/auth/firebase", { body: { id_token: idToken } }));
+  setSession(data.access_token, data.expires_in, data.user);
+  return data.user;
+}
+
 // --- documents -----------------------------------------------------------------------------
 
 export type DocumentFilters = {
@@ -138,6 +151,15 @@ export async function reprocessDocument(
       body: { from_stage: options.fromStage ?? "ingest", force: options.force ?? false },
     }),
   );
+}
+
+export async function deleteDocument(id: string): Promise<void> {
+  const result = await client.DELETE("/api/v1/documents/{document_id}", {
+    params: { path: { document_id: id } },
+  });
+  if (result.error !== undefined || !result.response.ok) {
+    throw ApiError.from(result.response.status, result.error);
+  }
 }
 
 /** One file in its own request, so it gets its own progress bar and its own result.

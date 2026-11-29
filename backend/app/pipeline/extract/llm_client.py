@@ -368,4 +368,14 @@ def _retry_after(response: httpx2.Response | None) -> float | None:
 
 def get_llm_client(settings: Settings | None = None) -> LLMClient:
     """The configured client for the pipeline (tests pass a FakeLLM instead)."""
+    settings = settings or get_settings()
+    if settings.llm_provider == "rules":
+        # Imported here: rules_client imports this module (it implements LLMClient).
+        from app.pipeline.extract.rules_client import RulesClient
+
+        return RulesClient()
+    if settings.llm_provider == "gemini":
+        from app.pipeline.extract.gemini_client import GeminiClient
+
+        return GeminiClient.from_settings(settings)
     return ClaudeClient.from_settings(settings)

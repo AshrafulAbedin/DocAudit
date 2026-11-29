@@ -65,10 +65,10 @@ describe("safeNext", () => {
   it.each([
     ["/upload", "/upload"],
     ["/documents/abc?x=1", "/documents/abc?x=1"],
-    [null, "/documents"],
-    ["https://evil.example", "/documents"],
-    ["//evil.example", "/documents"],
-    ["javascript:alert(1)", "/documents"],
+    [null, "/overview"],
+    ["https://evil.example", "/overview"],
+    ["//evil.example", "/overview"],
+    ["javascript:alert(1)", "/overview"],
   ])("%s -> %s", (next, expected) => {
     expect(safeNext(next)).toBe(expected);
   });

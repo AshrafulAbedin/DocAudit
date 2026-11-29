@@ -70,5 +70,5 @@ export function hasRole(session: Session | null, role: Role): boolean {
 
 /** Where to go after logging in: only paths on this site (no open redirect). */
 export function safeNext(next: string | null): string {
-  return next && next.startsWith("/") && !next.startsWith("//") ? next : "/documents";
+  return next && next.startsWith("/") && !next.startsWith("//") ? next : "/overview";
 }

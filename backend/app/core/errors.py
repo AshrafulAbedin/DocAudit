@@ -30,6 +30,7 @@ class ErrorCode(StrEnum):
     UNAUTHORIZED = "UNAUTHORIZED"  # no / invalid / expired token
     INVALID_CREDENTIALS = "INVALID_CREDENTIALS"
     FORBIDDEN = "FORBIDDEN"  # role too low
+    EMAIL_NOT_VERIFIED = "EMAIL_NOT_VERIFIED"  # Firebase account whose email is unconfirmed
     RATE_LIMITED = "RATE_LIMITED"
     # resources
     DOCUMENT_NOT_READY = "DOCUMENT_NOT_READY"

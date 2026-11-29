@@ -217,3 +217,30 @@ async def reprocess_document(
         db, queue, document_id, from_stage=body.from_stage, force=body.force, user=user
     )
     return _out(await document_views.get_document(db, document_id))
+
+
+# --- deletion ------------------------------------------------------------------------------
+
+
+@router.delete(
+    "/{document_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    response_class=Response,
+    responses={
+        status.HTTP_404_NOT_FOUND: {
+            "model": ErrorResponse,
+            "description": "NOT_FOUND: document does not exist",
+        }
+    },
+    summary="Delete a document",
+)
+async def delete_document(
+    document_id: uuid.UUID,
+    db: DbSession,
+    storage: StorageDep,
+    user: Reviewer,
+) -> Response:
+    """Permanently deletes the document, its stored file, pages, extracted invoices,
+    processing history, and related cross-verifications."""
+    await document_views.delete_document(db, storage, document_id, user=user)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

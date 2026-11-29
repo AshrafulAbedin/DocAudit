@@ -1,6 +1,6 @@
 {
- "run_at": "2026-11-28T05:26:32+00:00",
- "extractor": "rules baseline (no LLM)",
+ "run_at": "2026-11-28T18:38:46+00:00",
+ "extractor": "rules extractor rules-v1 (no LLM)",
  "environment": {
   "os": "Windows-11-10.0.26300-SP0",
   "cpu": "Intel64 Family 6 Model 154 Stepping 3, GenuineIntel",
@@ -149,13 +149,13 @@
   }
  },
  "timing_s": {
-  "document_p50": 0.28332240000599995,
-  "document_p95": 4.658313549996819,
-  "per_page_text_p50": 0.24047089999658056,
-  "per_page_ocr_p50": 3.3511744499992346,
-  "per_page_ocr_p95": 6.16122108000418,
-  "pages_per_minute": 51.01162916687645,
-  "total": 91.74378620000789
+  "document_p50": 0.3261321999998472,
+  "document_p95": 5.376704950001658,
+  "per_page_text_p50": 0.21106009999857633,
+  "per_page_ocr_p50": 3.4540260499979922,
+  "per_page_ocr_p95": 6.70512065500061,
+  "pages_per_minute": 48.56270069489428,
+  "total": 96.37025809999977
  },
  "llm": {
   "input_tokens": 0,

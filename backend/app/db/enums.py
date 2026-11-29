@@ -75,6 +75,14 @@ class InvoiceStatus(StrEnum):
     REJECTED = "rejected"
 
 
+class DocumentKind(StrEnum):
+    """What an extracted record is. A delivery challan lists goods sent, without prices:
+    no total or currency is expected (validate/rules.py)."""
+
+    INVOICE = "invoice"
+    DELIVERY_CHALLAN = "delivery_challan"
+
+
 class ExtractionMethod(StrEnum):
     LLM = "llm"
     RULES = "rules"

@@ -1,12 +1,14 @@
 "use client";
 
-import { Download, Search } from "lucide-react";
+import { ArrowUpRight, Download } from "lucide-react";
 import Link from "next/link";
 import { useDeferredValue, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import { InvoiceStatusPill } from "@/components/review/invoice-review";
 import { Button } from "@/components/ui/button";
+import { Input, SearchInput } from "@/components/ui/field";
+import { Segmented } from "@/components/ui/segmented";
 import {
   ApiError,
   exportInvoicesCsv,
@@ -14,9 +16,8 @@ import {
   type SearchHit,
   type SearchMode,
 } from "@/lib/api";
-import { formatDate, formatMoney } from "@/lib/format";
+import { formatDate, formatMoney, parseDateInput } from "@/lib/format";
 import { useInvoices, useSearch } from "@/lib/queries";
-import { cn } from "@/lib/utils";
 
 const MODES: { value: SearchMode; label: string; hint: string }[] = [
   { value: "hybrid", label: "Best of both", hint: "Words and meaning, merged" },
@@ -27,33 +28,24 @@ const MODES: { value: SearchMode; label: string; hint: string }[] = [
 export function SearchCenter() {
   const [tab, setTab] = useState<"text" | "fields">("text");
   return (
-    <div className="space-y-6">
-      <div role="tablist" aria-label="What to search" className="flex gap-2">
-        {(
-          [
-            ["text", "Document text"],
-            ["fields", "Invoice fields"],
-          ] as const
-        ).map(([value, label]) => (
-          <button
-            key={value}
-            role="tab"
-            type="button"
-            aria-selected={tab === value}
-            onClick={() => setTab(value)}
-            className={cn(
-              "h-10 rounded-[10px] px-4 text-sm font-semibold",
-              tab === value ? "bg-brand text-on-brand" : "border bg-card text-muted-foreground",
-            )}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+    <div className="space-y-8">
+      <Segmented
+        kind="tabs"
+        label="What to search"
+        options={[
+          { value: "text", label: "Document text" },
+          { value: "fields", label: "Invoice fields" },
+        ]}
+        value={tab}
+        onChange={setTab}
+      />
       {tab === "text" ? <TextSearch /> : <FieldSearch />}
     </div>
   );
 }
+
+// Generic invoice wording (not data): a quick way to see what each search mode finds.
+const EXAMPLES = ["total due", "VAT", "bill to", "office furniture", "late payment fee"];
 
 function TextSearch() {
   const [text, setText] = useState("");
@@ -62,53 +54,64 @@ function TextSearch() {
   const result = useSearch(q, mode);
 
   return (
-    <div className="space-y-5">
-      <label className="relative block">
-        <span className="sr-only">Search the text of every document</span>
-        <Search className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-muted-foreground" strokeWidth={1.75} aria-hidden />
-        <input
-          type="search"
-          autoFocus
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          placeholder="Search every page: a supplier, a product, a phrase…"
-          className="h-12 w-full rounded-2xl border bg-card ps-12 pe-4 text-base shadow-xs outline-none focus-visible:border-brand focus-visible:ring-3 focus-visible:ring-brand/20"
+    <div className="space-y-6">
+      <SearchInput
+        aria-label="Search the text of every document"
+        autoFocus
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        placeholder="Search every page: a supplier, a product, a phrase…"
+        className="h-16 rounded-3xl ps-12 text-lg sm:text-xl"
+      />
+      <div className="flex flex-wrap items-center gap-3">
+        <Segmented
+          kind="radio"
+          size="sm"
+          label="Search mode"
+          options={MODES.map((m) => ({ value: m.value, label: m.label, title: m.hint }))}
+          value={mode}
+          onChange={setMode}
         />
-      </label>
-      <div role="radiogroup" aria-label="Search mode" className="flex flex-wrap gap-2">
-        {MODES.map((m) => (
-          <button
-            key={m.value}
-            type="button"
-            role="radio"
-            aria-checked={mode === m.value}
-            title={m.hint}
-            onClick={() => setMode(m.value)}
-            className={cn(
-              "h-9 rounded-full border px-4 text-sm font-semibold",
-              mode === m.value ? "border-brand bg-brand-soft text-brand-text" : "bg-card text-muted-foreground",
-            )}
-          >
-            {m.label}
-          </button>
-        ))}
-        <span className="self-center text-xs text-muted-foreground">
+        <span className="text-sm text-muted-foreground">
           {MODES.find((m) => m.value === mode)?.hint}
         </span>
       </div>
 
       {result.data && !result.data.semantic_available && mode !== "keyword" && (
-        <p className="rounded-xl bg-info-soft px-4 py-2 text-sm text-info">
+        <p className="rounded-2xl bg-info-soft px-4 py-3 text-sm text-info">
           Search by meaning is not available on this server, so these are exact-word results.
         </p>
       )}
       {result.isError && (
-        <p role="alert" className="rounded-xl bg-danger-soft px-4 py-3 text-danger">
+        <p role="alert" className="rounded-3xl bg-danger-soft px-5 py-4 text-danger">
           {result.error instanceof ApiError ? result.error.message : "Search failed."}
         </p>
       )}
+      {q.length < 2 && (
+        <div className="surface space-y-5 p-7 sm:p-9">
+          <p className="eyebrow">Start here</p>
+          <p className="max-w-lg text-2xl font-semibold tracking-[-0.03em]">
+            Type at least two characters, or try one of these.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {EXAMPLES.map((example) => (
+              <button
+                key={example}
+                type="button"
+                data-press=""
+                onClick={() => setText(example)}
+                className="h-9 rounded-full border bg-background px-4 text-sm transition-colors hover:border-line-strong hover:bg-marker-soft"
+              >
+                {example}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       {q.length >= 2 && result.data?.hits.length === 0 && (
-        <p className="text-muted-foreground">Nothing found for “{q}”.</p>
+        <p className="surface px-7 py-10 text-muted-foreground">
+          Nothing found for <span className="font-medium text-foreground">“{q}”</span>.
+        </p>
       )}
       <ul className="space-y-3">
         {result.data?.hits.map((hit) => (
@@ -123,15 +126,14 @@ function HitCard({ hit }: { hit: SearchHit }) {
   const href = hit.invoice_id ? `/invoices/${hit.invoice_id}` : `/documents/${hit.document_id}`;
   return (
     <li>
-      <Link href={href} className="card-lift block rounded-2xl border bg-card p-4 shadow-xs">
-        <div className="mb-1 flex flex-wrap items-center gap-2 text-sm">
-          <span className="font-semibold text-heading">{hit.original_filename}</span>
-          <span className="text-muted-foreground">page {hit.page_no}</span>
-          <span className="ms-auto text-xs text-muted-foreground">
-            {hit.sources.join(" + ")}
-          </span>
+      <Link href={href} className="card-hover group/cta surface block p-6">
+        <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+          <span className="font-medium">{hit.original_filename}</span>
+          <span className="font-mono text-xs text-muted-foreground">p. {hit.page_no}</span>
+          <span className="eyebrow ms-auto">{hit.sources.join(" + ")}</span>
+          <ArrowUpRight className="nudge size-4 text-muted-foreground" strokeWidth={1.75} aria-hidden />
         </div>
-        <p className="text-sm text-foreground">
+        <p className="leading-relaxed text-foreground/85">
           <Highlighted text={hit.snippet} spans={hit.highlights} />
         </p>
       </Link>
@@ -148,7 +150,7 @@ function Highlighted({ text, spans }: { text: string; spans: number[][] }) {
     if (start < at || end > text.length) continue;
     parts.push(text.slice(at, start));
     parts.push(
-      <mark key={start} className="rounded bg-gold-soft px-0.5 font-semibold text-foreground">
+      <mark key={start} className="rounded-[0.3rem] bg-marker px-0.5 font-medium text-marker-ink">
         {text.slice(start, end)}
       </mark>,
     );
@@ -171,21 +173,28 @@ function FieldSearch() {
   const filters = useDeferredValue(form);
   const query: InvoiceFilters = { sort: "-invoice_date", limit: 50 };
   for (const [key, value] of Object.entries(filters)) {
-    if (value.trim()) (query as Record<string, string>)[key] = value.trim();
+    const trimmed = value.trim();
+    if (!trimmed) continue;
+    if (key === "date_from" || key === "date_to") {
+      const iso = parseDateInput(trimmed);
+      if (iso) (query as Record<string, string>)[key] = iso;
+    } else {
+      (query as Record<string, string>)[key] = trimmed;
+    }
   }
   const invoices = useInvoices(query);
 
-  function field(key: keyof typeof form, label: string, type = "text") {
+  function field(key: keyof typeof form, label: string, kind: "text" | "date" = "text") {
     return (
-      <label className="space-y-1 text-sm">
-        <span className="font-semibold">{label}</span>
-        <input
-          type={type}
+      <label className="space-y-2 text-sm">
+        <span className="block font-medium">{label}</span>
+        <Input
+          type="text"
           value={form[key]}
-          inputMode={key.startsWith("amount") ? "decimal" : undefined}
-          maxLength={key === "currency" ? 3 : undefined}
+          placeholder={kind === "date" ? "DD-MM-YYYY" : undefined}
+          inputMode={key.startsWith("amount") ? "decimal" : kind === "date" ? "numeric" : undefined}
+          maxLength={key === "currency" ? 3 : kind === "date" ? 10 : undefined}
           onChange={(e) => setForm((f) => ({ ...f, [key]: e.target.value }))}
-          className="h-9 w-full rounded-[10px] border bg-card px-3"
         />
       </label>
     );
@@ -206,7 +215,7 @@ function FieldSearch() {
 
   return (
     <div className="space-y-5">
-      <div className="grid gap-3 rounded-2xl border bg-card p-4 sm:grid-cols-3 lg:grid-cols-7">
+      <div className="surface grid gap-4 p-6 sm:grid-cols-2 sm:p-7 lg:grid-cols-4 xl:grid-cols-7">
         {field("supplier", "Supplier")}
         {field("number", "Invoice number")}
         {field("date_from", "From", "date")}
@@ -216,44 +225,47 @@ function FieldSearch() {
         {field("currency", "Currency")}
       </div>
       <div className="flex items-center gap-3">
-        <span className="text-sm text-muted-foreground">
+        <span className="eyebrow">
           {invoices.data ? `${invoices.data.total} invoice${invoices.data.total === 1 ? "" : "s"}` : "…"}
         </span>
-        <Button variant="outline" className="ms-auto h-9 rounded-[10px]" onClick={() => void exportCsv()}>
+        <Button variant="outline" size="sm" className="ms-auto" onClick={() => void exportCsv()}>
           <Download strokeWidth={1.75} aria-hidden />
           Export CSV
         </Button>
       </div>
       {invoices.isError && (
-        <p role="alert" className="rounded-xl bg-danger-soft px-4 py-3 text-danger">
+        <p role="alert" className="rounded-3xl bg-danger-soft px-5 py-4 text-danger">
           {invoices.error instanceof ApiError ? invoices.error.message : "Search failed."}
         </p>
       )}
-      <div className="overflow-x-auto rounded-2xl border bg-card shadow-xs">
+      <div className="surface relative overflow-x-auto">
         <table className="w-full min-w-[44rem] text-sm">
-          <thead className="border-b bg-surface-soft text-left text-xs text-muted-foreground uppercase">
-            <tr>
-              <th className="px-4 py-3 font-semibold">Number</th>
-              <th className="px-4 py-3 font-semibold">Supplier</th>
-              <th className="px-4 py-3 font-semibold">Date</th>
-              <th className="px-4 py-3 text-right font-semibold">Total</th>
-              <th className="px-4 py-3 font-semibold">Status</th>
+          <thead className="border-b text-left">
+            <tr className="eyebrow">
+              <th className="px-6 py-3.5 font-medium">Number</th>
+              <th className="px-6 py-3.5 font-medium">Supplier</th>
+              <th className="px-6 py-3.5 font-medium">Date</th>
+              <th className="px-6 py-3.5 text-right font-medium">Total</th>
+              <th className="px-6 py-3.5 font-medium">Status</th>
             </tr>
           </thead>
           <tbody>
             {invoices.data?.items.map((invoice) => (
-              <tr key={invoice.id} className="border-b last:border-0 hover:bg-surface-hover">
-                <td className="px-4 py-3">
-                  <Link href={`/invoices/${invoice.id}`} className="font-semibold text-heading hover:underline">
+              <tr key={invoice.id} className="border-b transition-colors last:border-0 hover:bg-surface-hover">
+                <td className="px-6 py-4">
+                  <Link
+                    href={`/invoices/${invoice.id}`}
+                    className="font-medium underline decoration-transparent underline-offset-4 transition-colors hover:decoration-line-strong"
+                  >
                     {invoice.invoice_number ?? "No number"}
                   </Link>
                 </td>
-                <td className="px-4 py-3">{invoice.supplier_name ?? "—"}</td>
-                <td className="px-4 py-3 whitespace-nowrap">{formatDate(invoice.invoice_date)}</td>
-                <td className="px-4 py-3 text-right tabular-nums">
+                <td className="px-6 py-4">{invoice.supplier_name ?? "—"}</td>
+                <td className="px-6 py-4 whitespace-nowrap text-muted-foreground">{formatDate(invoice.invoice_date)}</td>
+                <td className="px-6 py-4 text-right font-medium tabular-nums">
                   {formatMoney(invoice.total, invoice.currency)}
                 </td>
-                <td className="px-4 py-3">
+                <td className="px-6 py-4">
                   <InvoiceStatusPill status={invoice.status} />
                 </td>
               </tr>

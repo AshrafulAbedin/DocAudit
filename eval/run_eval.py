@@ -4,15 +4,16 @@ the ground truth. Writes eval/reports/EVALUATION.md and results.json.
 
     cd backend
     uv run python ../eval/generate_dataset.py          # once (deterministic)
-    uv run python ../eval/run_eval.py --llm rules      # free: a rules baseline instead of the LLM
+    uv run python ../eval/run_eval.py --llm rules      # free: the rules extractor (LLM_PROVIDER=rules)
     uv run python ../eval/run_eval.py --llm claude --yes   # real Claude calls (costs money)
 
 The pipeline runs in-process on a throwaway database (`<dbname>_eval`, recreated each run)
 and a temporary storage folder: ingestion, OCR (real Tesseract), segmentation, extraction,
 evidence check, normalizing, validation and duplicate detection are the production code.
-Only the LLM is chosen: `claude` (production client) or `rules` (a regex extractor that knows
-this dataset's labels and reads the same page text; it never sees the ground truth). Semantic
-indexing is switched off (search is not part of this evaluation).
+Only the LLM is chosen: `claude` (production client) or `rules` (the production rules
+extractor, `app/pipeline/extract/rules_client.py`, what `LLM_PROVIDER=rules` runs: label rules
+over the same page text, no model, no ground truth). Semantic indexing is switched off
+(search is not part of this evaluation).
 
 Metrics (PLAN.md §7): field accuracy, null handling (hallucination and miss rates), line-item
 precision/recall/F1, document success and failure codes, timings (per document, per page by
@@ -34,7 +35,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
-from typing import Any, ClassVar
+from typing import Any
 
 BACKEND = Path(__file__).resolve().parents[1] / "backend"
 sys.path.insert(0, str(BACKEND))
@@ -58,6 +59,7 @@ from app.pipeline.extract.llm_client import (
     LLMUsage,
 )
 from app.pipeline.extract.normalize import normalize_supplier
+from app.pipeline.extract.rules_client import RULES_MODEL, RulesClient
 from app.pipeline.ocr.tesseract import TesseractEngine
 from app.services import invoices as invoice_stage
 from app.services import processing
@@ -81,93 +83,6 @@ FIELDS = (
 )
 MONEY = {"subtotal", "tax", "discount", "shipping", "total"}
 INJECTED_RULES = ("TOTAL_MISMATCH", "LINE_AMOUNT_MISMATCH", "DUPLICATE_INVOICE")
-
-
-# --- the rules baseline (stands in for the LLM; no ground truth) ---------------------------
-
-
-class RulesBaseline(LLMClient):
-    """Answers the pipeline's LLM requests with regexes for this dataset's labels. A floor
-    to compare the LLM with, and a free way to run the whole pipeline end to end."""
-
-    LABELS: ClassVar[dict[str, str]] = {
-        "invoice_number": r"(?:Invoice No|Invoice #|Bill No):\s*(.+)",
-        "invoice_date": r"(?:Date|Invoice Date|Issued):\s*(.+)",
-        "customer_name": r"(?:Bill To|Customer):\s*(.+)",
-        "subtotal": r"Subtotal:\s*(.+)",
-        "tax": r"VAT [\d.]+%:\s*(.+)",
-        "discount": r"Discount:\s*(.+)",
-        "shipping": r"Shipping:\s*(.+)",
-        "total": r"(?:Total Due|Grand Total):\s*(.+)",
-    }
-    # "<description> <qty> <unit price> <amount>" (text layers collapse the column spacing)
-    ITEM_ROW = re.compile(r"^(.*?[A-Za-z)].*?)\s+(\d+)\s+(-?[\d.,]*\d)\s+(-?[\d.,]*\d)$")
-
-    def complete_json(self, request: LLMRequest) -> LLMResult:
-        if request.purpose.startswith("classify_page"):
-            data: dict[str, Any] = {"starts_new_invoice": True, "confidence": 0.5}
-        elif request.purpose.startswith("map_columns"):
-            data = {"columns": []}
-        else:
-            data = self._extract(request.user)
-        return LLMResult(data, "rules-baseline", LLMUsage(), "end_turn")
-
-    def _extract(self, user: str) -> dict[str, Any]:
-        pages = re.findall(r'<page number="(\d+)">\n(.*?)\n</page>', user, re.S)
-        found: dict[str, Any] = {}
-        items: list[dict[str, Any]] = []
-        supplier_line: tuple[int, str] | None = None
-        for number, text in pages:
-            lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
-            for i, line in enumerate(lines):
-                for name, pattern in self.LABELS.items():
-                    if name not in found and (m := re.search(pattern, line)):
-                        found[name] = (int(number), line, m[1].strip())
-                if row := self.ITEM_ROW.match(line):
-                    items.append(self._item(int(number), line, list(row.groups())))
-                if (
-                    supplier_line is None
-                    and i < 3
-                    and line.upper() not in {"INVOICE", "TAX INVOICE", "CREDIT NOTE"}
-                ):
-                    supplier_line = (int(number), line)
-        reply: dict[str, Any] = {name: _null() for name in FIELDS}
-        for name, (page, line, value) in found.items():
-            if name in MONEY:
-                value = re.sub(r"^(?:US\$|[A-Z]{3}|\$|£|Tk)\s*|\s*(?:[A-Z]{3})$", "", value)
-            reply[name] = _field(value, page, line)
-        if "total" in found:
-            page, line, value = found["total"]
-            cur = re.search(r"(US\$|£|Tk|\$)|\b([A-Z]{3})\b", value)
-            if cur:
-                reply["currency"] = _field(cur[1] or cur[2], page, line)
-        if supplier_line:
-            page, line = supplier_line
-            name = line.removesuffix(" - Bill")
-            reply["supplier_name"] = _field(name, page, line)
-        reply["line_items"] = items
-        reply["warnings"] = []
-        return reply
-
-    @staticmethod
-    def _item(page: int, line: str, parts: list[str]) -> dict[str, Any]:
-        description, quantity, unit_price, amount = parts
-        return {
-            "description": description,
-            "quantity": quantity,
-            "unit_price": unit_price,
-            "amount": amount,
-            "confidence": 0.8,
-            "evidence": {"page": page, "quote": line},
-        }
-
-
-def _null() -> dict[str, Any]:
-    return {"value": None, "confidence": 0.0, "evidence": None}
-
-
-def _field(value: str, page: int, quote: str) -> dict[str, Any]:
-    return {"value": value, "confidence": 0.85, "evidence": {"page": page, "quote": quote}}
 
 
 class CountingLLM(LLMClient):
@@ -381,9 +296,7 @@ def run_eval(llm_name: str) -> dict[str, Any]:
     storage = LocalStorage(workdir / "storage")
     ocr = TesseractEngine(cmd=settings.tesseract_cmd, languages="eng", timeout_s=120)
     llm: LLMClient = (
-        RulesBaseline()
-        if llm_name == "rules"
-        else CountingLLM(ClaudeClient.from_settings(settings))
+        RulesClient() if llm_name == "rules" else CountingLLM(ClaudeClient.from_settings(settings))
     )
     processing.default_embedder = lambda: None  # type: ignore[assignment]  # search not evaluated
     run = Run()
@@ -498,7 +411,7 @@ def summarize(
         "run_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "extractor": "claude: " + settings.llm_model + f" (effort {settings.llm_effort})"
         if llm_name == "claude"
-        else "rules baseline (no LLM)",
+        else f"rules extractor {RULES_MODEL} (no LLM)",
         "environment": {
             "os": platform.platform(),
             "cpu": platform.processor() or platform.machine(),
@@ -633,7 +546,8 @@ def markdown(r: dict[str, Any]) -> str:
         "- Accuracy compares the final typed values (after the evidence check and normalizing) "
         "with the ground truth: money within 0.01, dates exact, names after normalizing.",
         "- A value the evidence check removed counts as *missed*, never as correct.",
-        "- The rules baseline is a floor: it knows this dataset's labels and nothing else.",
+        "- The rules extractor reads labels it lists (generic invoice wording, not this "
+        "dataset's): on real invoices with other wording, expect more nulls than here.",
         "- Synthetic data: real invoices are messier. Treat these as regression numbers.",
     ]
     return "\n".join(lines) + "\n"

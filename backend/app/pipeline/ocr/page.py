@@ -24,6 +24,7 @@ def ocr_page(image: PageImage, engine: OcrEngine) -> PageResult:
         confidence=output.confidence,
         preprocess={
             **prepared.info,
+            **output.meta,
             "source_dpi": round(image.dpi, 1) if image.dpi else None,
             "word_count": output.word_count,
             "ocr_ms": round((time.perf_counter() - started) * 1000),

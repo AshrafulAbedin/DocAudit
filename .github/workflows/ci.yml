@@ -1,0 +1,117 @@
+# CI: lint + tests for the backend and the frontend, on every push to main and every PR.
+# The steps call the Makefile targets, so `make lint test` locally runs the same checks.
+# No secrets are used: real LLM calls (`live_llm` tests) never run here.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend (ruff, mypy, pytest)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: docaudit
+          POSTGRES_PASSWORD: docaudit
+          POSTGRES_DB: docaudit
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U docaudit -d docaudit"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+
+    env:
+      # The tests create (and drop) this database themselves. Sync psycopg URL; the async
+      # tests derive their asyncpg URL from it.
+      TEST_DATABASE_URL: postgresql+psycopg://docaudit:docaudit@127.0.0.1:5432/docaudit_test
+      # OCR tests use the real Tesseract (they skip, with a reason, where it is missing).
+      TESSERACT_CMD: tesseract
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install Tesseract OCR
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends tesseract-ocr
+          tesseract --version | head -1
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+
+      - name: Install dependencies
+        run: make backend-install # Python 3.12 from backend/.python-version
+
+      - name: Lint (ruff, ruff format, mypy --strict)
+        run: make backend-lint
+
+      - name: Tests
+        run: make backend-test PYTEST_ARGS="--junitxml=test-results/backend-junit.xml"
+
+      - name: Upload test results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-test-results
+          path: backend/test-results/
+          if-no-files-found: ignore
+
+  frontend:
+    name: Frontend (eslint, tsc, vitest, build)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: make frontend-install
+
+      - name: Lint (eslint, tsc)
+        run: make frontend-lint
+
+      - name: Tests
+        run: make frontend-test
+
+      - name: Production build
+        run: make frontend-build
+        env:
+          NEXT_TELEMETRY_DISABLED: 1
+
+  compose:
+    name: Docker Compose file is valid
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - name: docker compose config
+        run: docker compose -f infra/docker-compose.yml config --quiet

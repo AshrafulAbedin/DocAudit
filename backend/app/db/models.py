@@ -34,6 +34,7 @@ from app.db.base import Base, CreatedAtMixin, TimestampMixin, UUIDPkMixin, pg_en
 from app.db.enums import (
     CrossVerificationKind,
     CrossVerificationStatus,
+    DocumentKind,
     DocumentStatus,
     EventLevel,
     ExtractionMethod,
@@ -231,6 +232,11 @@ class Invoice(UUIDPkMixin, TimestampMixin, Base):
     )
     extraction_method: Mapped[ExtractionMethod] = mapped_column(
         pg_enum(ExtractionMethod, "extraction_method")
+    )
+    document_kind: Mapped[DocumentKind] = mapped_column(
+        pg_enum(DocumentKind, "document_kind"),
+        default=DocumentKind.INVOICE,
+        server_default=DocumentKind.INVOICE.value,
     )
     model_name: Mapped[str | None] = mapped_column(Text)
     prompt_version: Mapped[str | None] = mapped_column(Text)

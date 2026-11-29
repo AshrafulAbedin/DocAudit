@@ -64,6 +64,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Sign-in options
+         * @description Public: the Firebase web config when Firebase sign-in is on (all public values).
+         */
+        get: operations["auth_config_api_v1_auth_config_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/firebase": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Log in with Firebase
+         * @description Exchanges a Firebase ID token for a DocAudit bearer token (same as /login).
+         */
+        post: operations["firebase_login_api_v1_auth_firebase_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/me": {
         parameters: {
             query?: never;
@@ -119,7 +159,12 @@ export interface paths {
         get: operations["get_document_api_v1_documents__document_id__get"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete a document
+         * @description Permanently deletes the document, its stored file, pages, extracted invoices,
+         *     processing history, and related cross-verifications.
+         */
+        delete: operations["delete_document_api_v1_documents__document_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -422,6 +467,13 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AuthConfig
+         * @description What the login page may offer. `firebase` null: DocAudit passwords only.
+         */
+        AuthConfig: {
+            firebase: components["schemas"]["FirebaseWebConfig"] | null;
+        };
         /** Body_upload_documents_api_v1_documents_post */
         Body_upload_documents_api_v1_documents_post: {
             /**
@@ -536,6 +588,13 @@ export interface components {
          * @enum {string}
          */
         CrossVerificationStatus: "pending" | "completed" | "failed";
+        /**
+         * DocumentKind
+         * @description What an extracted record is. A delivery challan lists goods sent, without prices:
+         *     no total or currency is expected (validate/rules.py).
+         * @enum {string}
+         */
+        DocumentKind: "invoice" | "delivery_challan";
         /** DocumentOut */
         DocumentOut: {
             /**
@@ -659,6 +718,28 @@ export interface components {
          * @enum {string}
          */
         FileType: "pdf" | "image" | "tiff" | "xlsx" | "xls" | "csv";
+        /**
+         * FirebaseLoginRequest
+         * @description A Firebase ID token (`await user.getIdToken()` in the browser).
+         */
+        FirebaseLoginRequest: {
+            /** Id Token */
+            id_token: string;
+        };
+        /**
+         * FirebaseWebConfig
+         * @description The public Firebase web app config the browser initialises the SDK with.
+         */
+        FirebaseWebConfig: {
+            /** Api Key */
+            api_key: string;
+            /** Auth Domain */
+            auth_domain: string;
+            /** Project Id */
+            project_id: string;
+            /** App Id */
+            app_id: string | null;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -690,6 +771,7 @@ export interface components {
             total: string | null;
             /** Currency */
             currency: string | null;
+            document_kind: components["schemas"]["DocumentKind"];
             status: components["schemas"]["InvoiceStatus"];
             /** Version */
             version: number;
@@ -797,6 +879,7 @@ export interface components {
             total: string | null;
             /** Currency */
             currency: string | null;
+            document_kind: components["schemas"]["DocumentKind"];
             status: components["schemas"]["InvoiceStatus"];
             /** Version */
             version: number;
@@ -1215,6 +1298,95 @@ export interface operations {
             };
         };
     };
+    auth_config_api_v1_auth_config_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthConfig"];
+                };
+            };
+        };
+    };
+    firebase_login_api_v1_auth_firebase_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FirebaseLoginRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenResponse"];
+                };
+            };
+            /** @description INVALID_CREDENTIALS */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description EMAIL_NOT_VERIFIED, or FORBIDDEN (no DocAudit account / domain) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (Firebase sign-in not configured) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description RATE_LIMITED */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     me_api_v1_auth_me_get: {
         parameters: {
             query?: never;
@@ -1344,6 +1516,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DocumentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_document_api_v1_documents__document_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description NOT_FOUND: document does not exist */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
             /** @description Validation Error */

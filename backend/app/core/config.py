@@ -12,6 +12,8 @@ from typing import Literal
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app.db.enums import UserRole
+
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 REPO_DIR = BACKEND_DIR.parent
 
@@ -50,14 +52,36 @@ class Settings(BaseSettings):
     task_soft_time_limit_s: int = Field(default=900, gt=0)
     task_time_limit_s: int = Field(default=960, gt=0)
 
-    # --- OCR (Tesseract) ---
+    # --- OCR (Tesseract + optional Gemini / Ollama Vision OCR) ---
+    # "tesseract": Tesseract LSTM (tessdata_best in Docker) + adaptive OpenCV preprocessing.
+    # "gemini":    Google Gemini Vision OCR for every scanned/image page (needs GEMINI_API_KEY).
+    # "hybrid":    Tesseract first, falling back to Vision OCR on low-confidence, handwritten,
+    #              or hard Bengali pages (uses Gemini if GEMINI_API_KEY is set, else Ollama).
+    # "ollama":    local Ollama Vision LLM for every OCR page.
+    ocr_engine: Literal["tesseract", "gemini", "hybrid", "ollama"] = "tesseract"
     # Name on PATH or full path to the binary (Windows installer doesn't add it to PATH).
     tesseract_cmd: str = "tesseract"
-    ocr_languages: str = "eng"  # Tesseract language codes joined by "+", e.g. "eng+deu"
+    # Tesseract language codes joined by "+". Bengali for Bangladeshi documents; codes whose
+    # data isn't installed are left out with a warning (ocr/tesseract.py).
+    ocr_languages: str = "eng+ben"
     ocr_page_timeout_s: int = Field(default=120, gt=0)  # one page; then that page fails
+    # Local Ollama server for "ollama" / "hybrid" OCR (in Docker: http://host.docker.internal:11434).
+    ocr_ollama_url: str = "http://127.0.0.1:11434"
+    ocr_ollama_model: str = "qwen2.5vl:3b"
+    ocr_vision_fallback_confidence: float = Field(default=75.0, ge=0.0, le=100.0)
+    ocr_vision_timeout_s: float = Field(default=120.0, gt=0)
 
-    # --- LLM (Claude, via app/pipeline/extract/llm_client.py only) ---
+    # --- LLM (Claude / Gemini / rules, via app/pipeline/extract/llm_client.py only) ---
+    # "claude": extraction by Claude (needs ANTHROPIC_API_KEY, billed per call).
+    # "gemini": extraction by Google Gemini (needs GEMINI_API_KEY; fast/cheap, great on Bangla).
+    # "rules":  free, no key: label rules over the page text (extract/rules_client.py). Less
+    # accurate on unfamiliar layouts; what it can't read stays null and goes to review.
+    llm_provider: Literal["claude", "gemini", "rules"] = "claude"
     llm_model: str = "claude-opus-5-5"
+    # Gemini models & endpoint (used when LLM_PROVIDER=gemini or OCR_ENGINE=gemini/hybrid).
+    gemini_model: str = "gemini-2.5-flash"
+    gemini_ocr_model: str = "gemini-2.5-flash"
+    gemini_base_url: str = "https://generativelanguage.googleapis.com"
     # Thinking depth / token spend. "high" because extraction accuracy matters more than
     # cost here; tune with the evaluation set (eval/).
     llm_effort: Literal["low", "medium", "high", "xhigh", "max"] = "high"
@@ -70,6 +94,24 @@ class Settings(BaseSettings):
     # --- extraction ---
     # How "03/04/2024" is read when nothing in the invoice settles it (flagged AMBIGUOUS_DATE).
     date_order_default: Literal["DMY", "MDY"] = "DMY"
+    # What a currency symbol shared by several currencies means when nothing printed on the
+    # invoice settles it: "SYMBOL=CODE" pairs, comma-separated (e.g. "$=USD, ¥=JPY, Rs=INR").
+    # The code is stored and flagged AMBIGUOUS_CURRENCY for review. Empty: left unset.
+    currency_defaults: str = "$=USD"
+
+    @field_validator("currency_defaults")
+    @classmethod
+    def _valid_currency_defaults(cls, value: str) -> str:
+        from app.pipeline.extract.normalize import parse_currency_defaults
+
+        parse_currency_defaults(value)  # raises ValueError with the bad entry
+        return value
+
+    @property
+    def currency_default_map(self) -> dict[str, str]:
+        from app.pipeline.extract.normalize import parse_currency_defaults
+
+        return parse_currency_defaults(self.currency_defaults)
 
     # --- search ---
     # Semantic search embeds page text locally (all-MiniLM-L6-v2 via fastembed). Off: keyword
@@ -112,14 +154,41 @@ class Settings(BaseSettings):
     # API processes so they share one count.
     rate_limit_storage_uri: str = "memory://"
 
+    # --- Firebase Authentication (optional) ---
+    # The web app config from Firebase console > Project settings > Your apps (all public
+    # values). The project ID is also what the API checks Firebase ID tokens against.
+    # Unset project ID: Firebase sign-in is off and the login page uses DocAudit passwords.
+    firebase_project_id: str | None = None
+    firebase_api_key: str | None = None
+    firebase_auth_domain: str | None = None
+    firebase_app_id: str | None = None
+    # Email domains allowed to sign in through Firebase, comma-separated. Empty: any.
+    auth_allowed_domains: str = ""
+    # A Firebase user with no DocAudit account: refused when unset (accounts stay admin-made),
+    # or given a new account with this role (viewer / reviewer / admin).
+    auth_new_user_role: UserRole | None = None
+
+    @field_validator(
+        "firebase_project_id",
+        "firebase_api_key",
+        "firebase_auth_domain",
+        "firebase_app_id",
+        "auth_new_user_role",
+        mode="before",
+    )
+    @classmethod
+    def _empty_means_unset(cls, value: object) -> object:
+        return None if isinstance(value, str) and not value.strip() else value
+
     # --- secrets ---
     anthropic_api_key: SecretStr | None = None
+    gemini_api_key: SecretStr | None = None
     jwt_secret: SecretStr = SecretStr("change-me")
 
-    @field_validator("anthropic_api_key", mode="before")
+    @field_validator("anthropic_api_key", "gemini_api_key", mode="before")
     @classmethod
     def _empty_key_means_unset(cls, value: object) -> object:
-        # `ANTHROPIC_API_KEY=` in .env means "not configured", not "the key is ''".
+        # `ANTHROPIC_API_KEY=` / `GEMINI_API_KEY=` in .env means "not configured".
         return None if isinstance(value, str) and not value.strip() else value
 
     @model_validator(mode="after")
@@ -141,6 +210,18 @@ class Settings(BaseSettings):
     @property
     def model_cache_dir(self) -> Path:
         return self.embedding_cache_dir or self.storage_dir / "models"
+
+    @property
+    def auth_domain_list(self) -> list[str]:
+        return [
+            d.strip().lstrip("@").casefold()
+            for d in self.auth_allowed_domains.split(",")
+            if d.strip()
+        ]
+
+    @property
+    def firebase_enabled(self) -> bool:
+        return bool(self.firebase_project_id and self.firebase_api_key)
 
     @property
     def cors_origin_list(self) -> list[str]:

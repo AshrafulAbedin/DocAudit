@@ -18,6 +18,7 @@ import logging
 import time
 import uuid
 from datetime import UTC, datetime
+from decimal import Decimal
 from functools import lru_cache
 from typing import Any
 
@@ -38,6 +39,7 @@ from app.pipeline.extract.llm_client import (
 )
 from app.pipeline.ingest.errors import FileMissingError, IngestError
 from app.pipeline.ocr.tesseract import OcrEngine, TesseractEngine
+from app.pipeline.ocr.vision import GeminiVisionOcrEngine, HybridOcrEngine, OllamaVisionOcrEngine
 from app.pipeline.search.embeddings import Embedder, FastEmbedder
 from app.services import invoices as invoice_stage
 from app.services import search as search_index
@@ -111,10 +113,44 @@ def default_embedder() -> Embedder | None:
 
 def default_ocr_engine() -> OcrEngine:
     settings = get_settings()
-    return TesseractEngine(
+    tesseract = TesseractEngine(
         cmd=settings.tesseract_cmd,
         languages=settings.ocr_languages,
         timeout_s=settings.ocr_page_timeout_s,
+    )
+    if settings.ocr_engine == "tesseract":
+        return tesseract
+    gemini_key = settings.gemini_api_key.get_secret_value() if settings.gemini_api_key else None
+    if settings.ocr_engine == "gemini":
+        return GeminiVisionOcrEngine(
+            api_key=gemini_key,
+            model=settings.gemini_ocr_model,
+            base_url=settings.gemini_base_url,
+            timeout_s=settings.ocr_vision_timeout_s,
+            rotation_detector=tesseract.detect_rotation,
+        )
+    vision: OcrEngine
+    if settings.ocr_engine == "hybrid" and gemini_key:
+        vision = GeminiVisionOcrEngine(
+            api_key=gemini_key,
+            model=settings.gemini_ocr_model,
+            base_url=settings.gemini_base_url,
+            timeout_s=settings.ocr_vision_timeout_s,
+            rotation_detector=tesseract.detect_rotation,
+        )
+    else:
+        vision = OllamaVisionOcrEngine(
+            base_url=settings.ocr_ollama_url,
+            model=settings.ocr_ollama_model,
+            timeout_s=settings.ocr_vision_timeout_s,
+            rotation_detector=tesseract.detect_rotation,
+        )
+    if settings.ocr_engine == "ollama":
+        return vision
+    return HybridOcrEngine(
+        tesseract,
+        vision,
+        min_confidence=Decimal(str(settings.ocr_vision_fallback_confidence)),
     )
 
 
@@ -176,6 +212,7 @@ def process_document(
                 factory,
                 llm if llm is not None else default_llm(),
                 date_order=settings.date_order_default,
+                currency_defaults=settings.currency_default_map,
             )
     except RETRYABLE_ERRORS:
         raise  # the task retries with backoff
@@ -270,7 +307,10 @@ def mark_failed(
 
 def _llm_failure_message(exc: LLMError) -> str:
     if isinstance(exc, invoice_stage.NoLLMConfigured):
-        return "Extraction needs an LLM and none is configured"
+        return (
+            "Extraction needs an LLM and none is configured (set ANTHROPIC_API_KEY, "
+            "LLM_PROVIDER=gemini with GEMINI_API_KEY, or LLM_PROVIDER=rules for free rules mode)"
+        )
     return f"Extraction failed: the LLM call did not succeed ({exc.reason})"
 
 

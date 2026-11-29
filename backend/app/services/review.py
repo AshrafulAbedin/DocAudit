@@ -70,6 +70,7 @@ LINE_FIELDS: Final[dict[str, Kind]] = {
 _LINE_PATH = re.compile(r"^line_items\[(\d{1,5})\]\.([a-z_]+)$")  # 0-based, like issue paths
 _MONEY = re.compile(r"^-?\d{1,14}(?:\.\d{1,4})?$")
 _FINE = re.compile(r"^-?\d{1,14}(?:\.\d{1,6})?$")
+_DMY_DATE = re.compile(r"^(\d{2})-(\d{2})-(\d{4})$")
 MAX_TEXT = 500
 DUPLICATE_CODES: Final = frozenset({RuleCode.DUPLICATE_INVOICE, RuleCode.POSSIBLE_DUPLICATE})
 RECOMPUTED: Final = COMPUTED_CODES | DUPLICATE_CODES
@@ -246,9 +247,12 @@ def parse_value(kind: Kind, raw: str | None) -> Any:
         return Decimal(text)
     if kind == "date":
         try:
-            value = date.fromisoformat(text)
+            if match := _DMY_DATE.match(text):
+                value = date(int(match[3]), int(match[2]), int(match[1]))
+            else:
+                value = date.fromisoformat(text)
         except ValueError:
-            raise ValueError("a date as YYYY-MM-DD") from None
+            raise ValueError("a date as DD-MM-YYYY (e.g. 15-06-2026)") from None
         if not 1900 <= value.year <= 2100:
             raise ValueError("a date between 1900 and 2100")
         return value
@@ -383,7 +387,9 @@ async def _revalidate(
     ]
     findings = [
         f
-        for f in check_invoice(normalized_view(invoice), today=today, prior=prior)
+        for f in check_invoice(
+            normalized_view(invoice), today=today, prior=prior, kind=invoice.document_kind
+        )
         if f.code in COMPUTED_CODES
     ]
     rows = (await db.execute(duplicate_candidates(invoice, all_documents=True))).all()
@@ -405,13 +411,13 @@ async def _revalidate(
             db.add(issue_row(invoice.id, finding))
 
 
-async def _blocking(db: AsyncSession, invoice_id: uuid.UUID) -> bool:
+async def _blocking(db: AsyncSession, invoice: Invoice) -> bool:
     open_issues = await db.scalars(
         select(ValidationIssue).where(
-            ValidationIssue.invoice_id == invoice_id, ValidationIssue.resolved.is_(False)
+            ValidationIssue.invoice_id == invoice.id, ValidationIssue.resolved.is_(False)
         )
     )
-    return needs_review(_finding(issue) for issue in open_issues)
+    return needs_review((_finding(issue) for issue in open_issues), invoice.document_kind)
 
 
 async def _sync_document_status(db: AsyncSession, document_id: uuid.UUID) -> None:
@@ -437,7 +443,7 @@ async def _settle_status(
         invoice.status = InvoiceStatus(requested)
     elif invoice.status is InvoiceStatus.REJECTED:
         return  # stays rejected until someone changes that on purpose
-    elif await _blocking(db, invoice.id):
+    elif await _blocking(db, invoice):
         invoice.status = InvoiceStatus.NEEDS_REVIEW
     else:
         invoice.status = InvoiceStatus.REVIEWED
@@ -545,7 +551,7 @@ async def resolve_issue(
         invoice = await db.get(Invoice, issue.invoice_id, with_for_update=True)
         if invoice is not None and invoice.status is InvoiceStatus.NEEDS_REVIEW:
             await db.flush()
-            if not await _blocking(db, invoice.id):
+            if not await _blocking(db, invoice):
                 invoice.status = InvoiceStatus.REVIEWED
                 invoice.version += 1
             await _sync_document_status(db, invoice.document_id)
@@ -582,7 +588,7 @@ def _cell(value: Any) -> str:
     if isinstance(value, Decimal):
         return money_text(value)
     if isinstance(value, date):
-        return value.isoformat()
+        return value.strftime("%d-%m-%Y")
     text = str(value.value if hasattr(value, "value") else value)
     return f"'{text}" if text.startswith(_FORMULA_START) else text
 

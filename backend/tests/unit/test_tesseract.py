@@ -79,6 +79,87 @@ def test_no_words_means_no_confidence() -> None:
     assert output_from_data(data((1, 0, 0, "", -1))) == OcrOutput("", None, 0)
 
 
+def test_multipass_retries_on_low_confidence_and_picks_better_result(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    engine = TesseractEngine(cmd="tesseract", languages="eng+ben", timeout_s=30)
+    calls: list[int] = []
+
+    def fake_run(image: np.ndarray, psm: int) -> OcrOutput:  # type: ignore[type-arg]
+        calls.append(psm)
+        if psm == 3:
+            return OcrOutput("x?", Decimal("35.00"), 1)
+        return OcrOutput("চালান নং ১২৩৪ মোট টাকা ৫০০০", Decimal("84.00"), 5)
+
+    monkeypatch.setattr(engine, "_run_pass", fake_run)
+    non_blank = scan()
+
+    out = engine.recognize(non_blank)
+
+    assert calls[:2] == [3, 6]
+    assert "চালান" in out.text
+    assert out.meta["ocr_pass"] == "psm6"
+
+
+def test_multipass_skips_retries_when_primary_pass_is_confident(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    engine = TesseractEngine(cmd="tesseract", languages="eng+ben", timeout_s=30)
+    calls: list[int] = []
+
+    def fake_run(image: np.ndarray, psm: int) -> OcrOutput:  # type: ignore[type-arg]
+        calls.append(psm)
+        return OcrOutput("Invoice No INV-100 Subtotal 1000 Tax 150 Total 1150", Decimal("92.00"), 9)
+
+    monkeypatch.setattr(engine, "_run_pass", fake_run)
+
+    out = engine.recognize(scan())
+
+    assert calls == [3]
+    assert out.meta["ocr_pass"] == "psm3"
+
+
+def test_multipass_keeps_primary_if_fallback_times_out(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    engine = TesseractEngine(cmd="tesseract", languages="eng+ben", timeout_s=30)
+    attempts = 0
+
+    def fake_run(image: np.ndarray, psm: int) -> OcrOutput:  # type: ignore[type-arg]
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            return OcrOutput("partial text", Decimal("50.00"), 2)
+        raise OcrPageError("timeout")
+
+    monkeypatch.setattr(engine, "_run_pass", fake_run)
+
+    out = engine.recognize(scan())
+
+    assert out.text == "partial text"
+    assert out.meta["ocr_pass"] == "psm3"
+
+
+def test_multipass_rejects_noisy_low_confidence_fallback(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Regression: a fallback hallucinating hundreds of low-confidence garbage tokens must
+    not beat a cleaner --psm 3 result."""
+    engine = TesseractEngine(cmd="tesseract", languages="eng+ben", timeout_s=30)
+
+    def fake_run(image: np.ndarray, psm: int) -> OcrOutput:  # type: ignore[type-arg]
+        if psm == 3:
+            return OcrOutput("Invoice INV-42 Total 1150", Decimal("68.00"), 4)
+        return OcrOutput(" ".join(["ae"] * 200), Decimal("28.00"), 200)
+
+    monkeypatch.setattr(engine, "_run_pass", fake_run)
+
+    out = engine.recognize(scan())
+
+    assert out.text == "Invoice INV-42 Total 1150"
+    assert out.meta["ocr_pass"] == "psm3"
+
+
 # --- the real engine ---------------------------------------------------------------------
 
 
@@ -96,6 +177,15 @@ def test_missing_language_is_reported_as_unavailable(tesseract: TesseractEngine)
 
     with pytest.raises(OcrUnavailableError):
         engine.recognize(scan())
+
+
+def test_missing_languages_are_left_out_when_others_are_installed(
+    tesseract: TesseractEngine,
+) -> None:
+    # "eng+zzz" on a machine with English only: English is used, the page is read.
+    engine = TesseractEngine(cmd=tesseract.cmd, languages="eng+zzz", timeout_s=60)
+
+    assert engine.usable_languages() == "eng"
 
 
 def test_timeout_fails_only_that_page(tesseract: TesseractEngine) -> None:

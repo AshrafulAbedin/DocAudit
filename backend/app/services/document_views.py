@@ -1,4 +1,4 @@
-"""Documents for people (API, async): listing, detail, history, pages, reprocessing."""
+"""Documents for people (API, async): listing, detail, history, pages, reprocessing, deletion."""
 
 import io
 import json
@@ -272,6 +272,32 @@ async def reprocess_failed(
     for document in documents:
         queue.enqueue_processing(document.id)
     return [d.id for d in documents]
+
+
+# --- deletion ------------------------------------------------------------------------------
+
+
+async def delete_document(
+    db: AsyncSession, storage: LocalStorage, document_id: uuid.UUID, *, user: User
+) -> None:
+    """Permanently delete a document, its cascaded rows (pages, invoices, events, chunks,
+    cross-verifications), and its stored file on disk."""
+    document = await db.get(Document, document_id, with_for_update=True)
+    if document is None:
+        raise _not_found()
+    storage_key = document.storage_key
+    await db.delete(document)
+    await db.commit()
+    try:
+        await anyio.to_thread.run_sync(storage.delete, storage_key)
+    except OSError:
+        logger.warning(
+            "could not remove stored file after document delete",
+            extra={"document_id": str(document_id)},
+        )
+    logger.info(
+        "document deleted", extra={"document_id": str(document_id), "user_id": str(user.id)}
+    )
 
 
 # --- live progress (Server-Sent Events) ----------------------------------------------------

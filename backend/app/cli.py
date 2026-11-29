@@ -1,4 +1,4 @@
-"""Admin commands. From backend/:
+"""Admin commands. From backend/ (or `make user` with the Docker stack):
 
     uv run python -m app.cli create-user --email admin@example.com --role admin
     echo "$PASSWORD" | uv run python -m app.cli create-user --email ... --password-stdin

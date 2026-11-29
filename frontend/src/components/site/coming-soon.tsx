@@ -19,34 +19,42 @@ export function ComingSoon({
   milestone: string;
 }) {
   return (
-    <section className="hero-backdrop flex-1">
-      <div className="mx-auto flex max-w-[82rem] flex-col items-start gap-6 px-4 py-20 sm:px-6 md:py-28">
-        <span className="icon-chip animate-rise" style={{ animationDelay: "0ms" }}>
-          <Icon className="size-5" strokeWidth={1.75} aria-hidden />
-        </span>
-        <h1 className="animate-rise text-4xl font-extrabold text-heading sm:text-5xl" style={{ animationDelay: "70ms" }}>
-          {title} <span className="text-gold-accent">{accent}</span>
-        </h1>
-        <p
-          className="animate-rise max-w-2xl text-lg text-muted-foreground"
-          style={{ animationDelay: "140ms" }}
-        >
-          {description}
-        </p>
-        <p
-          className="animate-rise inline-flex items-center gap-2 rounded-full border bg-card px-3 py-1 text-sm font-medium text-muted-foreground shadow-xs"
-          style={{ animationDelay: "210ms" }}
-        >
-          <span aria-hidden className="size-1.5 rounded-full bg-gold" />
-          Arrives with {milestone}
-        </p>
-        <Button asChild variant="outline" className="animate-rise h-10 rounded-[10px]" style={{ animationDelay: "280ms" }}>
-          <Link href="/">
-            <ArrowLeft strokeWidth={1.75} aria-hidden />
-            Back to overview
-          </Link>
-        </Button>
-      </div>
+    <section className="shell stagger flex flex-1 flex-col items-start gap-7 py-20 md:py-28">
+      <span
+        className="animate-rise inline-flex size-12 items-center justify-center rounded-2xl border bg-card"
+        style={{ "--i": 0 } as React.CSSProperties}
+      >
+        <Icon className="size-5" strokeWidth={1.75} aria-hidden />
+      </span>
+      <h1
+        className="display animate-rise text-5xl sm:text-7xl"
+        style={{ "--i": 1 } as React.CSSProperties}
+      >
+        {title} <span className="marker">{accent}</span>
+      </h1>
+      <p
+        className="animate-rise max-w-2xl text-lg leading-relaxed text-muted-foreground"
+        style={{ "--i": 2 } as React.CSSProperties}
+      >
+        {description}
+      </p>
+      <p
+        className="eyebrow animate-rise rounded-full border bg-card px-3.5 py-1.5"
+        style={{ "--i": 3 } as React.CSSProperties}
+      >
+        Arrives with {milestone}
+      </p>
+      <Button
+        asChild
+        variant="outline"
+        className="animate-rise"
+        style={{ "--i": 4 } as React.CSSProperties}
+      >
+        <Link href="/overview">
+          <ArrowLeft strokeWidth={1.75} aria-hidden />
+          Back to overview
+        </Link>
+      </Button>
     </section>
   );
 }

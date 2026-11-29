@@ -2,16 +2,17 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
-/* DocAudit theme. Spec and provenance: docs/UI_STYLE.md (look of rizqsa.com, its
-   dashboard palette, light + dark). Colors are defined once below as CSS variables and
-   exposed to Tailwind through @theme, so `bg-brand`, `text-gold-text`, `shadow-md`... */
+/* DocAudit theme: an editorial, card-based system. Spec: docs/UI_STYLE.md.
+   Warm paper neutrals, ink-black controls, and one accent: a highlighter green that marks
+   evidence and the key word of a heading. Light and dark ("newsprint at night").
+   Colors are defined once as CSS variables and exposed to Tailwind through @theme. */
 
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  --font-sans: var(--font-cairo), Tahoma, Arial, sans-serif;
-  --font-heading: var(--font-cairo), Tahoma, Arial, sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --font-sans: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
   /* shadcn roles */
   --color-background: var(--background);
@@ -47,19 +48,13 @@
   --color-sidebar-ring: var(--sidebar-ring);
 
   /* DocAudit roles (docs/UI_STYLE.md "Color") */
-  --color-brand: var(--brand);
-  --color-brand-hover: var(--brand-hover);
-  --color-on-brand: var(--on-brand);
-  --color-brand-soft: var(--brand-soft);
-  --color-brand-text: var(--brand-text);
-  --color-gold: var(--gold);
-  --color-gold-soft: var(--gold-soft);
-  --color-gold-text: var(--gold-text);
-  --color-gold-accent: var(--gold-accent);
-  --color-heading: var(--heading);
   --color-surface-soft: var(--surface-soft);
   --color-surface-hover: var(--surface-hover);
+  --color-line-strong: var(--line-strong);
   --color-ink-faint: var(--ink-faint);
+  --color-marker: var(--marker);
+  --color-marker-ink: var(--marker-ink);
+  --color-marker-soft: var(--marker-soft);
   --color-success: var(--success);
   --color-success-soft: var(--success-soft);
   --color-warning: var(--warning);
@@ -69,166 +64,164 @@
   --color-info: var(--info);
   --color-info-soft: var(--info-soft);
 
-  /* Radius: base 10px (buttons); cards use rounded-xl = 14px, hero panels rounded-3xl. */
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.4);
-  --radius-4xl: calc(var(--radius) * 2.6);
+  /* Radius: controls 12-14px, inner cards 20px, prominent cards 26px, pills full. */
+  --radius-sm: 0.5rem;
+  --radius-md: 0.75rem;
+  --radius-lg: 0.875rem;
+  --radius-xl: 1rem;
+  --radius-2xl: 1.25rem;
+  --radius-3xl: 1.625rem;
+  --radius-4xl: 2rem;
 
-  /* Emerald-tinted depth (black in dark mode) */
-  --shadow-xs: var(--elevation-xs);
-  --shadow-sm: var(--elevation-sm);
-  --shadow-md: var(--elevation-md);
-  --shadow-lg: var(--elevation-lg);
+  /* Depth is borders, not shadows. The one shadow is for things that float (menus,
+     toasts, the sticky save bar). */
+  --shadow-xs: none;
+  --shadow-sm: none;
+  --shadow-md: var(--float-shadow);
+  --shadow-lg: var(--float-shadow);
 
-  /* Motion: one "settle" curve for movement (docs/UI_STYLE.md "Motion") */
-  --ease-settle: cubic-bezier(0.22, 1, 0.36, 1);
-  --animate-rise: rise 0.5s var(--ease-settle) both;
-  --animate-float: float 5.5s ease-in-out infinite alternate;
-  --animate-drift: drift 18s ease-in-out infinite alternate;
+  /* Motion. Springs sampled into CSS linear() from the same integrator the JS springs
+     use (src/lib/motion.ts): stiffness k, damping d, mass 1. */
+  --ease-spring: linear(0, 0.026, 0.095, 0.186, 0.296, 0.404, 0.511, 0.616, 0.705, 0.784, 0.854, 0.909, 0.955, 0.988, 1.012, 1.03, 1.041, 1.047, 1.049, 1.048, 1.044, 1.04, 1.035, 1.03, 1.024, 1.019, 1.015, 1.011, 1.007, 1.005, 1.003, 1.001, 1, 0.999, 0.998, 0.998, 0.998, 0.998, 0.998, 0.998, 1); /* k170 d18: ~5% overshoot, 0.7s */
+  --ease-snap: linear(0, 0.025, 0.084, 0.166, 0.261, 0.36, 0.458, 0.551, 0.636, 0.713, 0.78, 0.837, 0.884, 0.923, 0.954, 0.978, 0.996, 1.008, 1.017, 1.023, 1.026, 1.027, 1.026, 1.025, 1.023, 1.02, 1.018, 1.015, 1.012, 1.01, 1.008, 1.006, 1.005, 1.003, 1.002, 1.001, 1.001, 1, 1, 1, 1); /* k300 d26: ~3%, 0.5s */
+  --ease-settle: linear(0, 0.022, 0.074, 0.147, 0.226, 0.306, 0.385, 0.463, 0.531, 0.593, 0.649, 0.698, 0.744, 0.781, 0.814, 0.842, 0.868, 0.888, 0.906, 0.921, 0.934, 0.945, 0.953, 0.961, 0.967, 0.973, 0.977, 0.981, 0.984, 0.987, 0.989, 0.991, 0.993, 0.994, 0.995, 0.996, 0.996, 0.997, 0.998, 0.998, 1); /* k120 d22: critically damped */
+
+  --animate-rise: rise 0.8s var(--ease-spring) backwards;
+  --animate-pop: pop 0.5s var(--ease-snap) backwards;
   --animate-pulse-ring: pulse-ring 2s ease-out infinite;
-  --animate-draw: draw 0.6s var(--ease-settle) both;
+  --animate-draw: draw 0.8s var(--ease-settle) backwards;
 }
 
 :root {
-  --radius: 0.625rem;
+  --radius: 0.875rem;
 
-  /* light: dashboard palette */
-  --background: #f4f7f5;
-  --foreground: #102a2e;
-  --card: #ffffff;
-  --card-foreground: #102a2e;
-  --popover: #ffffff;
-  --popover-foreground: #102a2e;
-  --primary: #0d4638;
-  --primary-foreground: #ffffff;
-  --secondary: #edf3f0;
-  --secondary-foreground: #102a2e;
-  --muted: #edf3f0;
-  --muted-foreground: #55686b;
-  --accent: #edf3f0;
-  --accent-foreground: #102a2e;
-  --destructive: #a8382c;
-  --border: #dce5e1;
-  --input: #c3d1cc;
-  --ring: #0f6b5b;
-  --chart-1: #0d4638;
-  --chart-2: #c59d5f;
-  --chart-3: #2f8f7c;
-  --chart-4: #5f3029;
-  --chart-5: #7b8e93;
-  --sidebar: #ffffff;
-  --sidebar-foreground: #55686b;
-  --sidebar-primary: #0d4638;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #edf3f0;
-  --sidebar-accent-foreground: #102a2e;
-  --sidebar-border: #dce5e1;
-  --sidebar-ring: #0f6b5b;
+  /* light: frosted glass over a warm, softly lit page */
+  --background: #f2f1ec;
+  --foreground: #141413;
+  --card: rgb(255 255 255 / 0.62);
+  --card-foreground: #141413;
+  --popover: #fcfcfa;
+  --popover-foreground: #141413;
+  --primary: #141413;
+  --primary-foreground: #f7f6f2;
+  --secondary: rgb(20 20 19 / 0.05);
+  --secondary-foreground: #141413;
+  --muted: rgb(20 20 19 / 0.06);
+  --muted-foreground: #55534d;
+  --accent: rgb(20 20 19 / 0.05);
+  --accent-foreground: #141413;
+  --destructive: #ad3528;
+  --border: rgb(20 20 19 / 0.09);
+  --input: rgb(20 20 19 / 0.14);
+  --ring: #141413;
+  --chart-1: #141413;
+  --chart-2: #a9c42f;
+  --chart-3: #8b8880;
+  --chart-4: #ad3528;
+  --chart-5: #2c56a6;
+  --sidebar: #fcfcfa;
+  --sidebar-foreground: #55534d;
+  --sidebar-primary: #141413;
+  --sidebar-primary-foreground: #f7f6f2;
+  --sidebar-accent: rgb(20 20 19 / 0.05);
+  --sidebar-accent-foreground: #141413;
+  --sidebar-border: rgb(20 20 19 / 0.09);
+  --sidebar-ring: #141413;
 
-  --brand: #0d4638;
-  --brand-hover: #07392e;
-  --on-brand: #ffffff;
-  --brand-soft: #e3f0eb;
-  --brand-text: #0f6b5b;
-  --gold: #c59d5f;
-  --gold-soft: #f8f3ea;
-  --gold-text: #7d5a1c;
-  --gold-accent: #8a6420; /* accent words in headings (public hero on rizqsa.com) */
-  --heading: #0d4638; /* landing headings are emerald, not black */
-  --surface-soft: #edf3f0;
-  --surface-hover: #f6faf8;
-  --ink-faint: #66777b;
-  --success: #17663f;
-  --success-soft: #e9f4ee;
-  --warning: #8a4b00;
-  --warning-soft: #faf4e9;
-  --danger: #a8382c;
-  --danger-soft: #fbf1ef;
-  --info: #1d5fa8;
-  --info-soft: #edf3fa;
+  --surface-soft: rgb(255 255 255 / 0.5);
+  --surface-hover: rgb(255 255 255 / 0.55);
+  --line-strong: rgb(20 20 19 / 0.22);
+  --ink-faint: #7d7a72;
+  --field-bg: rgb(255 255 255 / 0.72);
+  --marker: #d7f264;
+  --marker-ink: #1d2405;
+  --marker-soft: rgb(215 242 100 / 0.38);
+  --marker-band: #d7f264;
+  --success: #276140;
+  --success-soft: rgb(46 107 71 / 0.11);
+  --warning: #7f530c;
+  --warning-soft: rgb(176 120 20 / 0.13);
+  --danger: #ad3528;
+  --danger-soft: rgb(173 53 40 / 0.1);
+  --info: #2a52a0;
+  --info-soft: rgb(44 86 166 / 0.1);
 
-  --elevation-xs: 0 1px 2px #113a310f;
-  --elevation-sm: 0 1px 3px #0d46380f, 0 6px 16px #0d46380d;
-  --elevation-md: 0 12px 32px #0d46381f;
-  --elevation-lg: 0 24px 64px #07261f2e;
-  --elevation-hover: 0 20px 44px #0d46381c;
-  --hero-from: #fff8ef;
-  --hero-to: #f4f7f5;
-  --blob-brand: #0d463817;
-  --blob-gold: #c59d5f1a;
-  --scrollbar-thumb: #0d463852;
+  /* glass */
+  --glass-blur: 22px;
+  --glass-edge: rgb(255 255 255 / 0.75);
+  --glass-highlight: inset 0 1px 0 rgb(255 255 255 / 0.9);
+  --glass-shadow: 0 1px 2px rgb(20 20 19 / 0.04), 0 18px 48px -20px rgb(20 20 19 / 0.22);
+  --glow-1: rgb(215 242 100 / 0.55);
+  --glow-2: rgb(190 180 255 / 0.5);
+  --glow-3: rgb(255 205 175 / 0.55);
+
+  --float-shadow: 0 1px 2px rgb(20 20 19 / 0.04), 0 16px 40px -12px rgb(20 20 19 / 0.22);
+  --scrollbar-thumb: rgb(20 20 19 / 0.2);
 }
 
 .dark {
-  /* dark: neutral black surfaces, crisp white primary, warm gold accent */
-  --background: #0a0a0a;
-  --foreground: #f5f5f5;
-  --card: #161616;
-  --card-foreground: #f5f5f5;
-  --popover: #161616;
-  --popover-foreground: #f5f5f5;
-  --primary: #f5f5f5;
-  --primary-foreground: #0a0a0a;
-  --secondary: #1d1d1d;
-  --secondary-foreground: #f5f5f5;
-  --muted: #1d1d1d;
-  --muted-foreground: #a3a3a3;
-  --accent: #1f1f1f;
-  --accent-foreground: #f5f5f5;
-  --destructive: #f29a90;
-  --border: #262626;
-  --input: #363636;
-  --ring: #d4d4d4;
-  --chart-1: #e5e5e5;
-  --chart-2: #dfbc76;
-  --chart-3: #a3a3a3;
-  --chart-4: #d29a8f;
-  --chart-5: #737373;
-  --sidebar: #0f0f0f;
-  --sidebar-foreground: #a3a3a3;
-  --sidebar-primary: #f5f5f5;
-  --sidebar-primary-foreground: #0a0a0a;
-  --sidebar-accent: #1d1d1d;
-  --sidebar-accent-foreground: #f5f5f5;
-  --sidebar-border: #262626;
-  --sidebar-ring: #d4d4d4;
+  /* dark: smoked glass. Text is kept bright (body copy at ~11:1, secondary at ~8:1) and the
+     background glow stays dim so nothing behind a card competes with what is on it. */
+  --background: #0b0b0d;
+  --foreground: #f6f5f1;
+  --card: rgb(30 30 34 / 0.66);
+  --card-foreground: #f6f5f1;
+  --popover: #1c1c20;
+  --popover-foreground: #f6f5f1;
+  --primary: #f6f5f1;
+  --primary-foreground: #0b0b0d;
+  --secondary: rgb(255 255 255 / 0.07);
+  --secondary-foreground: #f6f5f1;
+  --muted: rgb(255 255 255 / 0.07);
+  --muted-foreground: #c6c4bd;
+  --accent: rgb(255 255 255 / 0.08);
+  --accent-foreground: #f6f5f1;
+  --destructive: #ffa196;
+  --border: rgb(255 255 255 / 0.11);
+  --input: rgb(255 255 255 / 0.18);
+  --ring: #f6f5f1;
+  --chart-1: #f6f5f1;
+  --chart-2: #d4ef5c;
+  --chart-3: #9a9890;
+  --chart-4: #ffa196;
+  --chart-5: #a9c4ff;
+  --sidebar: #141417;
+  --sidebar-foreground: #c6c4bd;
+  --sidebar-primary: #f6f5f1;
+  --sidebar-primary-foreground: #0b0b0d;
+  --sidebar-accent: rgb(255 255 255 / 0.08);
+  --sidebar-accent-foreground: #f6f5f1;
+  --sidebar-border: rgb(255 255 255 / 0.11);
+  --sidebar-ring: #f6f5f1;
 
-  --brand: #f5f5f5;
-  --brand-hover: #e5e5e5;
-  --on-brand: #0a0a0a;
-  --brand-soft: #222222;
-  --brand-text: #f5f5f5;
-  --gold: #dfbc76;
-  --gold-soft: #262014;
-  --gold-text: #e6c88a;
-  --gold-accent: #dfbc76;
-  --heading: #ffffff;
-  --surface-soft: #111111;
-  --surface-hover: #1f1f1f;
-  --ink-faint: #737373;
-  --success: #6ee7a0;
-  --success-soft: #12261b;
-  --warning: #e2bb7c;
-  --warning-soft: #261f12;
-  --danger: #f29a90;
-  --danger-soft: #2b1715;
-  --info: #93c5fd;
-  --info-soft: #152030;
+  --surface-soft: rgb(255 255 255 / 0.05);
+  --surface-hover: rgb(255 255 255 / 0.07);
+  --line-strong: rgb(255 255 255 / 0.28);
+  --ink-faint: #a09e96;
+  --field-bg: rgb(0 0 0 / 0.28);
+  --marker: #d9f26a;
+  --marker-ink: #161a05;
+  --marker-soft: rgb(217 242 106 / 0.14);
+  --marker-band: transparent; /* dark mode colours the accent word instead (see .marker) */
+  --success: #93e2ad;
+  --success-soft: rgb(147 226 173 / 0.13);
+  --warning: #f3cd80;
+  --warning-soft: rgb(243 205 128 / 0.13);
+  --danger: #ffa196;
+  --danger-soft: rgb(255 161 150 / 0.13);
+  --info: #adc7ff;
+  --info-soft: rgb(173 199 255 / 0.13);
 
-  --elevation-xs: 0 1px 2px #0006;
-  --elevation-sm: 0 1px 3px #00000073, 0 6px 16px #0000004d;
-  --elevation-md: 0 12px 32px #00000080;
-  --elevation-lg: 0 24px 64px #0009;
-  --elevation-hover: 0 20px 44px #00000080;
-  --hero-from: #121212;
-  --hero-to: #0a0a0a;
-  --blob-brand: #ffffff0d;
-  --blob-gold: #dfbc7614;
-  --scrollbar-thumb: #ffffff33;
+  --glass-blur: 24px;
+  --glass-edge: rgb(255 255 255 / 0.1);
+  --glass-highlight: inset 0 1px 0 rgb(255 255 255 / 0.08);
+  --glass-shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 20px 56px -20px rgb(0 0 0 / 0.8);
+  --glow-1: rgb(217 242 106 / 0.09);
+  --glow-2: rgb(124 108 255 / 0.2);
+  --glow-3: rgb(45 212 191 / 0.1);
+
+  --float-shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 18px 44px -12px rgb(0 0 0 / 0.75);
+  --scrollbar-thumb: rgb(255 255 255 / 0.22);
 }
 
 @layer base {
@@ -239,15 +232,18 @@
     @apply font-sans;
     color-scheme: light;
     scrollbar-color: var(--scrollbar-thumb) transparent;
+    -webkit-tap-highlight-color: transparent;
   }
   html.dark {
     color-scheme: dark;
   }
   body {
     @apply bg-background text-foreground antialiased;
+    font-feature-settings: "ss01", "cv11";
   }
   ::selection {
-    background: color-mix(in oklab, var(--gold) 35%, transparent);
+    background: var(--marker);
+    color: var(--marker-ink);
   }
   button:not(:disabled),
   [role="button"]:not(:disabled) {
@@ -256,112 +252,235 @@
   h1,
   h2,
   h3 {
-    @apply font-heading tracking-tight text-balance;
+    @apply font-heading text-balance;
+    letter-spacing: -0.025em;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+}
+
+/* The page column: comfortable on a phone, never wider than a reading spread. */
+@utility shell {
+  margin-inline: auto;
+  width: 100%;
+  max-width: 76rem;
+  padding-inline: 1.25rem;
+  @media (width >= 40rem) {
+    padding-inline: 2rem;
   }
 }
 
 @layer components {
-  /* Clickable card: lifts and settles, deeper tinted shadow, a brand bar grows along
-     the bottom edge, and its icon chip rises a little. */
-  .card-lift {
-    position: relative;
-    transition:
-      transform 0.4s var(--ease-settle),
-      box-shadow 0.4s var(--ease-settle),
-      border-color 0.4s var(--ease-settle);
-  }
-  .card-lift::after {
-    content: "";
-    position: absolute;
-    inset-inline: 1.75rem;
-    bottom: 0;
-    height: 3px;
-    border-radius: 3px 3px 0 0;
-    background: var(--brand);
-    transform: scaleX(0);
-    transition: transform 0.4s var(--ease-settle);
-  }
-  .card-lift:hover,
-  .card-lift:focus-within {
-    transform: translateY(-0.375rem);
-    box-shadow: var(--elevation-hover);
-    border-color: color-mix(in oklab, var(--brand) 18%, transparent);
-  }
-  .card-lift:hover::after,
-  .card-lift:focus-within::after {
-    transform: scaleX(1);
-  }
-  .card-lift .icon-chip {
-    transition: transform 0.4s var(--ease-settle);
-  }
-  .card-lift:hover .icon-chip,
-  .card-lift:focus-within .icon-chip {
-    transform: translateY(-3px) scale(1.04);
+  /* Oversized editorial headings: tight leading, tighter tracking. */
+  .display {
+    font-weight: 600;
+    letter-spacing: -0.045em;
+    line-height: 0.98;
   }
 
-  /* 2.75rem rounded square holding a stroke-1.75 icon */
-  .icon-chip {
-    @apply inline-flex size-11 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand;
-  }
-  .icon-chip-gold {
-    @apply bg-gold-soft text-gold-text;
+  /* Small mono label above a heading or a value: "02 — Upload", "WAITING". */
+  .eyebrow {
+    font-family: var(--font-mono);
+    font-size: 0.71875rem;
+    font-weight: 500;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--muted-foreground);
   }
 
-  /* Warm hero backdrop with two slowly drifting blurred blobs */
-  .hero-backdrop {
-    position: relative;
-    isolation: isolate;
-    overflow: hidden;
-    background: linear-gradient(180deg, var(--hero-from), var(--hero-to));
+  /* The accent word of a heading: a highlighter stroke drawn in under it. */
+  .marker {
+    background-image: linear-gradient(var(--marker-band), var(--marker-band));
+    background-repeat: no-repeat;
+    background-position: 0 88%;
+    background-size: 100% 0.32em;
+    padding-inline: 0.04em;
+    margin-inline: -0.04em;
+    box-decoration-break: clone;
+    -webkit-box-decoration-break: clone;
+    animation: marker-draw 0.9s var(--ease-settle) 0.35s backwards;
   }
-  .hero-backdrop::before,
-  .hero-backdrop::after {
-    content: "";
-    position: absolute;
+  /* Light text over a highlighter band reads badly; in dark mode the word itself is lit. */
+  .dark .marker {
+    color: var(--marker);
+    background-image: none;
+  }
+
+  /* The base card: frosted glass. Translucent fill, blur and a little saturation of what is
+     behind it, a light top edge, one soft shadow. */
+  .surface {
+    position: relative;
+    border: 1px solid var(--glass-edge);
+    background: var(--card);
+    border-radius: var(--radius-3xl);
+    box-shadow: var(--glass-highlight), var(--glass-shadow);
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(160%);
+    backdrop-filter: blur(var(--glass-blur)) saturate(160%);
+  }
+  /* The same glass for bars and pill groups (header, segmented controls). */
+  .glass {
+    background: var(--card);
+    border-color: var(--glass-edge);
+    box-shadow: var(--glass-highlight), var(--glass-shadow);
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(160%);
+    backdrop-filter: blur(var(--glass-blur)) saturate(160%);
+  }
+  /* Without backdrop-filter the glass would be see-through, not frosted: go nearly opaque. */
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .surface,
+    .glass {
+      background: color-mix(in oklab, var(--background) 92%, white);
+    }
+  }
+
+  /* The light behind the glass: three large, blurred glows drifting very slowly. */
+  .ambient {
+    position: fixed;
+    inset: 0;
     z-index: -1;
-    width: clamp(18rem, 34vw, 30rem);
+    overflow: hidden;
+    pointer-events: none;
+  }
+  .ambient > span {
+    position: absolute;
+    width: min(62vw, 46rem);
     aspect-ratio: 1;
     border-radius: 9999px;
-    filter: blur(64px);
-    animation: var(--animate-drift);
+    filter: blur(90px);
+    animation: glow-drift 38s ease-in-out infinite alternate;
   }
-  .hero-backdrop::before {
-    top: -8rem;
-    inset-inline-end: -6rem;
-    background: var(--blob-brand);
+  .ambient > span:nth-child(1) {
+    top: -18%;
+    left: -12%;
+    background: var(--glow-1);
   }
-  .hero-backdrop::after {
-    bottom: -10rem;
-    inset-inline-start: -8rem;
-    background: var(--blob-gold);
-    animation-delay: -9s;
+  .ambient > span:nth-child(2) {
+    top: 8%;
+    right: -18%;
+    background: var(--glow-2);
+    animation-delay: -13s;
+  }
+  .ambient > span:nth-child(3) {
+    bottom: -28%;
+    left: 22%;
+    background: var(--glow-3);
+    animation-delay: -26s;
   }
 
-  /* Stagger children that use animate-rise */
+  /* Clickable card: the border firms up and the card rises 2px on a spring. */
+  .card-hover {
+    transition:
+      translate 0.6s var(--ease-spring),
+      border-color 0.2s ease,
+      background-color 0.2s ease;
+  }
+  .card-hover:hover,
+  .card-hover:focus-visible {
+    translate: 0 -2px;
+    border-color: var(--line-strong);
+  }
+  .card-hover .nudge {
+    transition: translate 0.5s var(--ease-snap);
+  }
+  .card-hover:hover .nudge,
+  .card-hover:focus-visible .nudge,
+  .group\/cta:hover .nudge {
+    translate: 3px 0;
+  }
+
+  /* Form controls: one height, one radius, one focus treatment everywhere. */
+  .field {
+    height: 2.75rem;
+    width: 100%;
+    border-radius: var(--radius-lg);
+    border: 1px solid var(--input);
+    background: var(--field-bg);
+    padding-inline: 0.875rem;
+    font-size: 0.9375rem;
+    color: var(--foreground);
+    outline: none;
+    transition:
+      border-color 0.15s ease,
+      box-shadow 0.25s var(--ease-snap);
+  }
+  .field::placeholder {
+    color: var(--ink-faint);
+  }
+  .field:hover:not(:focus-visible):not([readonly]) {
+    border-color: var(--line-strong);
+  }
+  .field:focus-visible {
+    outline: none;
+    border-color: var(--foreground);
+    box-shadow: 0 0 0 4px color-mix(in oklab, var(--foreground) 9%, transparent);
+  }
+  .field[aria-invalid="true"] {
+    border-color: var(--danger);
+  }
+  .field[readonly] {
+    background: var(--surface-soft);
+  }
+
+  /* Loading placeholder: a slow sheen across a soft block. */
+  .skeleton {
+    position: relative;
+    overflow: hidden;
+    background: var(--muted);
+    border-radius: var(--radius-xl);
+  }
+  .skeleton::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    translate: -100% 0;
+    background: linear-gradient(
+      90deg,
+      transparent,
+      color-mix(in oklab, var(--card) 70%, transparent),
+      transparent
+    );
+    animation: sheen 1.6s ease-in-out infinite;
+  }
+
+  /* Children that use animate-rise come in one after another (set --i on each). */
   .stagger > * {
-    animation-delay: calc(var(--i, 0) * 70ms);
+    animation-delay: calc(var(--i, 0) * 60ms);
   }
 }
 
 @keyframes rise {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    translate: 0 14px;
   }
 }
-@keyframes float {
-  to {
-    transform: translateY(-0.625rem);
-  }
-}
-@keyframes drift {
-  to {
-    transform: translate(1.5rem, -1rem) scale(1.06);
+@keyframes pop {
+  from {
+    opacity: 0;
+    scale: 0.6;
   }
 }
 @keyframes draw {
   from {
-    transform: scaleX(0);
+    scale: 0 1;
+  }
+}
+@keyframes marker-draw {
+  from {
+    background-size: 0% 0.32em;
+  }
+}
+@keyframes glow-drift {
+  to {
+    translate: 6vw 5vh;
+    scale: 1.12;
+  }
+}
+@keyframes sheen {
+  to {
+    translate: 100% 0;
   }
 }
 @keyframes pulse-ring {
@@ -376,7 +495,16 @@
   }
 }
 
-/* Motion is decoration: honour the OS "reduce motion" setting everywhere. */
+/* Theme switch (components/site/theme-toggle.tsx): the new theme is revealed by a growing
+   circle animated from JS; the default cross-fade is switched off so only that plays. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+/* Motion is decoration: honour the OS "reduce motion" setting everywhere. The JS springs
+   check the same media query (src/lib/motion.ts). */
 @media (prefers-reduced-motion: reduce) {
   *,
   ::before,
@@ -385,5 +513,442 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+/* ---- Logo (components/site/logo.tsx) ---- */
+.logo-tile {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.logo-ink,
+.logo-fold {
+  fill: var(--foreground);
+}
+.logo-fold {
+  stroke: var(--foreground);
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+}
+.logo-soft {
+  fill: color-mix(in oklab, var(--foreground) 28%, transparent);
+}
+.logo-mark {
+  fill: var(--marker);
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.logo-word-mark {
+  background-image: linear-gradient(var(--marker-band), var(--marker-band));
+  background-repeat: no-repeat;
+  background-position: 0 92%;
+  background-size: 100% 0.26em;
+  transition: background-size 0.5s var(--ease-snap);
+}
+.dark .logo-word-mark {
+  color: var(--marker);
+  background-image: none;
+}
+.logo:hover .logo-word-mark {
+  background-size: 100% 0.9em;
+}
+/* hover: the tiles pop in a diagonal wave, the green tile scans down the page and back */
+.logo:hover .logo-tile,
+.logo:focus-visible .logo-tile {
+  animation: logo-pop 0.6s var(--ease-spring) var(--d, 0ms) both;
+}
+.logo:hover .logo-mark,
+.logo:focus-visible .logo-mark {
+  animation: logo-scan 1.1s var(--ease-snap) both;
+}
+@keyframes logo-pop {
+  0% {
+    scale: 1;
+  }
+  35% {
+    scale: 0.55;
+    opacity: 0.6;
+  }
+  100% {
+    scale: 1;
+    opacity: 1;
+  }
+}
+@keyframes logo-scan {
+  0% {
+    translate: 0 0;
+  }
+  30% {
+    translate: 0 8.5px;
+    scale: 1.15;
+  }
+  55% {
+    translate: 0 17px;
+    scale: 1;
+  }
+  100% {
+    translate: 0 0;
+  }
+}
+
+/* ---- Login page workflow reel (components/auth/workflow-reel.tsx) ---- */
+/* One 9-second loop, every part on the same clock (same duration, offset by delay):
+   0-10% the document lands · 10-36% it is read (scan line) · 36-62% fields are marked ·
+   62-90% the check pops · 90-100% everything clears for the next round. */
+
+.reel-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 17.5rem;
+  padding-block: 0.5rem;
+}
+
+.reel-doc {
+  position: relative;
+  width: min(100%, 19rem);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 1.1rem;
+  background: var(--popover);
+  padding: 1.1rem 1.2rem 1.25rem;
+  box-shadow: var(--float-shadow);
+  animation: reel-doc-in 9s var(--ease-spring) infinite;
+}
+
+.reel-doc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 1rem;
+}
+.reel-doc-title {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.16em;
+  color: var(--muted-foreground);
+}
+.reel-bars {
+  display: grid;
+  gap: 4px;
+  justify-items: end;
+}
+.reel-bars span {
+  display: block;
+  height: 4px;
+  border-radius: 9999px;
+  background: var(--muted);
+}
+
+.reel-rows {
+  display: grid;
+  gap: 0.55rem;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+}
+.reel-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  border-radius: 0.35rem;
+  padding: 0.12rem 0.35rem;
+  margin-inline: -0.35rem;
+  color: var(--foreground);
+  background-image: linear-gradient(var(--marker), var(--marker));
+  background-repeat: no-repeat;
+  background-size: 0% 100%;
+  animation: reel-mark 9s var(--ease-settle) infinite;
+}
+/* the label follows the row's colour (ink once marked) and is only softened, so it stays
+   readable on the highlighter in both themes */
+.reel-row span:first-child {
+  color: inherit;
+  opacity: 0.72;
+}
+.reel-row:nth-child(2) {
+  animation-name: reel-mark-2;
+}
+.reel-row:nth-child(3) {
+  animation-name: reel-mark-3;
+}
+.reel-row:nth-child(4) {
+  animation-name: reel-mark-4;
+  font-weight: 600;
+}
+
+/* the reader: a soft bar of light passing down the page */
+.reel-scan {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  height: 3.5rem;
+  background: linear-gradient(
+    180deg,
+    transparent,
+    color-mix(in oklab, var(--marker) 45%, transparent) 70%,
+    var(--marker) 100%
+  );
+  opacity: 0;
+  pointer-events: none;
+  animation: reel-scan 9s linear infinite;
+}
+
+.reel-check {
+  position: absolute;
+  right: max(0rem, calc(50% - 11.5rem));
+  bottom: 0.25rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  border-radius: 9999px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  padding: 0.5rem 0.9rem 0.5rem 0.6rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  box-shadow: var(--float-shadow);
+  opacity: 0;
+  animation: reel-check 9s var(--ease-snap) infinite;
+}
+.reel-check svg {
+  width: 1.05rem;
+  height: 1.05rem;
+  border-radius: 9999px;
+  background: var(--marker);
+  color: var(--marker-ink);
+  padding: 2px;
+}
+
+.reel-steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.35rem;
+  margin-top: 1.25rem;
+  border-radius: 9999px;
+  border: 1px solid var(--border);
+  padding: 0.25rem;
+}
+.reel-step {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  height: 2rem;
+  border-radius: 9999px;
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--muted-foreground);
+  animation-duration: 9s;
+  animation-timing-function: ease;
+  animation-iteration-count: infinite;
+}
+.reel-step i {
+  font-style: normal;
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  opacity: 0.7;
+}
+.reel-step:nth-child(1) {
+  animation-name: reel-step-upload;
+}
+.reel-step:nth-child(2) {
+  animation-name: reel-step-read;
+}
+.reel-step:nth-child(3) {
+  animation-name: reel-step-extract;
+}
+.reel-step:nth-child(4) {
+  animation-name: reel-step-check;
+}
+
+@keyframes reel-doc-in {
+  0% {
+    opacity: 0;
+    translate: 0 -28px;
+    rotate: -4deg;
+  }
+  9%,
+  90% {
+    opacity: 1;
+    translate: 0 0;
+    rotate: 0deg;
+  }
+  100% {
+    opacity: 0;
+    translate: 0 10px;
+    rotate: 1deg;
+  }
+}
+@keyframes reel-scan {
+  0%,
+  10% {
+    top: -3.5rem;
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  34% {
+    top: 100%;
+    opacity: 1;
+  }
+  36%,
+  100% {
+    top: 100%;
+    opacity: 0;
+  }
+}
+@keyframes reel-mark {
+  0%,
+  36% {
+    background-size: 0% 100%;
+    color: var(--foreground);
+  }
+  43%,
+  100% {
+    background-size: 100% 100%;
+    color: var(--marker-ink);
+  }
+}
+@keyframes reel-mark-2 {
+  0%,
+  40% {
+    background-size: 0% 100%;
+    color: var(--foreground);
+  }
+  47%,
+  100% {
+    background-size: 100% 100%;
+    color: var(--marker-ink);
+  }
+}
+@keyframes reel-mark-3 {
+  0%,
+  44% {
+    background-size: 0% 100%;
+    color: var(--foreground);
+  }
+  51%,
+  100% {
+    background-size: 100% 100%;
+    color: var(--marker-ink);
+  }
+}
+@keyframes reel-mark-4 {
+  0%,
+  48% {
+    background-size: 0% 100%;
+    color: var(--foreground);
+  }
+  55%,
+  100% {
+    background-size: 100% 100%;
+    color: var(--marker-ink);
+  }
+}
+@keyframes reel-check {
+  0%,
+  62% {
+    opacity: 0;
+    scale: 0.6;
+    translate: 0 8px;
+  }
+  68% {
+    opacity: 1;
+    scale: 1;
+    translate: 0 0;
+  }
+  90% {
+    opacity: 1;
+    scale: 1;
+  }
+  100% {
+    opacity: 0;
+    scale: 0.96;
+  }
+}
+@keyframes reel-step-upload {
+  0%,
+  10% {
+    background: var(--primary);
+    color: var(--primary-foreground);
+  }
+  12%,
+  100% {
+    background: transparent;
+    color: var(--muted-foreground);
+  }
+}
+@keyframes reel-step-read {
+  0%,
+  10% {
+    background: transparent;
+    color: var(--muted-foreground);
+  }
+  12%,
+  34% {
+    background: var(--primary);
+    color: var(--primary-foreground);
+  }
+  36%,
+  100% {
+    background: transparent;
+    color: var(--muted-foreground);
+  }
+}
+@keyframes reel-step-extract {
+  0%,
+  34% {
+    background: transparent;
+    color: var(--muted-foreground);
+  }
+  36%,
+  60% {
+    background: var(--primary);
+    color: var(--primary-foreground);
+  }
+  62%,
+  100% {
+    background: transparent;
+    color: var(--muted-foreground);
+  }
+}
+@keyframes reel-step-check {
+  0%,
+  60% {
+    background: transparent;
+    color: var(--muted-foreground);
+  }
+  62%,
+  92% {
+    background: var(--primary);
+    color: var(--primary-foreground);
+  }
+  96%,
+  100% {
+    background: transparent;
+    color: var(--muted-foreground);
+  }
+}
+
+/* Reduced motion: one still, finished frame instead of a loop. */
+@media (prefers-reduced-motion: reduce) {
+  .reel-doc,
+  .reel-row,
+  .reel-scan,
+  .reel-check,
+  .reel-step {
+    animation: none !important;
+  }
+  .reel-row {
+    background-size: 100% 100%;
+    color: var(--marker-ink);
+  }
+  .reel-check {
+    opacity: 1;
+  }
+  .reel-step:nth-child(4) {
+    background: var(--primary);
+    color: var(--primary-foreground);
   }
 }

@@ -1,17 +1,22 @@
 """Image clean-up before OCR. Small pure functions: 8-bit grayscale numpy array in, same out.
 
-Default chain (`prepare`), chosen by measuring Tesseract on synthetic scans (clean, skewed,
-noisy, unevenly lit, low resolution):
+Default chain (`prepare`), adaptive so clean pages keep their thin strokes (critical for
+Bengali diacritics/vowel signs and decimal points) while degraded scans and phone photos
+get cleaned up:
 
-    upscale -> normalize_background -> denoise -> fix_orientation -> deskew
+    upscale -> [normalize_background] -> [enhance_contrast] -> [denoise]
+            -> fix_orientation -> deskew
 
 Findings that shaped it:
   * Noise without a median filter made Tesseract read nothing and take 20+ s per page.
-  * Uneven lighting broke skew estimation until the background was flattened first.
+  * Unconditional 3x3 median blur on clean pages eroded thin Bengali vowel signs and dots;
+    estimating noise first (`estimate_noise`) runs median blur only when speckle is present.
+  * Uneven lighting broke skew estimation until the background was flattened first; clean
+    white pages skip morphological division so faint/colored headers are not washed out.
   * Denoising a low-resolution image before upscaling destroyed thin strokes.
   * A final adaptive threshold made results *worse* (0/18 words on noisy pages); Tesseract
     binarises internally and does better on the cleaned grayscale. `binarize` (Otsu) is
-    kept for experiments but is not in the default chain.
+    kept for fallback retries and experiments, not the default chain.
 """
 
 import math
@@ -35,7 +40,17 @@ MAX_UPSCALE = 4.0
 MAX_SKEW_DEGREES = 10.0
 MIN_SKEW_DEGREES = 0.3  # smaller corrections blur more than they help
 SKEW_ESTIMATE_WIDTH = 1000  # skew is estimated on a downscaled copy (fast)
+BG_CHECK_WIDTH = 600  # illumination uniformity check on a downscaled copy (fast)
 MIN_INK_RATIO = 0.002  # below this the page is blank: nothing to deskew
+# Adaptive thresholds: clean digital/scanned pages stay untouched; noisy/shadowed pages trigger.
+NOISE_SIGMA_THRESHOLD = 2.5
+BG_SPREAD_THRESHOLD = 18.0
+BG_MEDIAN_THRESHOLD = 235.0
+FAINT_INK_PERCENTILE = 60.0
+MIN_CONTRAST_SPAN = 30.0
+DEFAULT_BORDER_PX = 16
+
+_NOISE_KERNEL = np.array([[1, -2, 1], [-2, 4, -2], [1, -2, 1]], dtype=np.float32)
 
 # Returns how many degrees (0/90/180/270, clockwise) to rotate the image to make it upright.
 RotationDetector = Callable[[Gray], int]
@@ -44,7 +59,7 @@ RotationDetector = Callable[[Gray], int]
 @dataclass(slots=True)
 class Prepared:
     image: Gray
-    info: dict[str, Any] = field(default_factory=dict)  # numbers only: goes to pages.preprocess
+    info: dict[str, Any] = field(default_factory=dict)  # numbers/flags: goes to pages.preprocess
 
 
 def prepare(
@@ -55,8 +70,16 @@ def prepare(
     if factor > 1:
         image = upscale(image, factor)
         info["upscale"] = round(factor, 2)
-    image = normalize_background(image)
-    image = denoise(image)
+    if needs_background_normalization(image):
+        image = normalize_background(image)
+        info["background_normalized"] = True
+    if estimate_noise(image) >= NOISE_SIGMA_THRESHOLD:
+        image = denoise(image)
+        info["denoised"] = True
+    stretched = enhance_contrast(image)
+    if stretched is not image:
+        image = stretched
+        info["contrast_stretched"] = True
     if detect_rotation is not None:
         rotation = detect_rotation(image)
         if rotation:
@@ -102,6 +125,23 @@ def upscale(image: Gray, factor: float) -> Gray:
     )
 
 
+def needs_background_normalization(image: Gray) -> bool:
+    """True when the paper background is noticeably dark or unevenly lit (shadows, photos)."""
+    if image.size == 0:
+        return False
+    small = image
+    if image.shape[1] > BG_CHECK_WIDTH:
+        scale = BG_CHECK_WIDTH / image.shape[1]
+        small = cv2.resize(image, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA).astype(
+            np.uint8
+        )
+    kernel_size = max(15, (min(small.shape) // 25) | 1)
+    kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (kernel_size, kernel_size))
+    bg = cv2.morphologyEx(small, cv2.MORPH_CLOSE, kernel)
+    p5, p50, p95 = (float(v) for v in np.percentile(bg, [5, 50, 95]))
+    return (p95 - p5) > BG_SPREAD_THRESHOLD or p50 < BG_MEDIAN_THRESHOLD
+
+
 def normalize_background(image: Gray) -> Gray:
     """Divide by the estimated background (morphological closing removes the text), so
     shadows and uneven lighting become a flat white page."""
@@ -111,9 +151,71 @@ def normalize_background(image: Gray) -> Gray:
     return cv2.divide(image, background, scale=255).astype(np.uint8)
 
 
+def enhance_contrast(image: Gray) -> Gray:
+    """Stretch washed-out ink (faint thermal/carbon copies, dim phone photos) toward black
+    without altering already-crisp pages or amplifying blank-page noise."""
+    if image.size == 0:
+        return image
+    p_low, p_high = (float(v) for v in np.percentile(image, [0.5, 99.0]))
+    if p_low <= FAINT_INK_PERCENTILE or (p_high - p_low) < MIN_CONTRAST_SPAN:
+        return image
+    black_point = p_low * 0.90
+    scale = 255.0 / max(1.0, p_high - black_point)
+    stretched = np.clip((image.astype(np.float32) - black_point) * scale, 0.0, 255.0)
+    return np.asarray(stretched, dtype=np.uint8)
+
+
+def estimate_noise(image: Gray) -> float:
+    """Fast noise std-dev estimate (Immerkaer 1996, median-based so crisp text edges don't
+    inflate it). Clean pages score ~0; noisy scans/photos score well above 3.
+
+    Measured inside the content box only: a scan or photo that covers part of a PDF page
+    sits in pure-white margins, and those margins would pull the median to 0 however noisy
+    the scan is (a noisy scan was then not denoised, and Tesseract read nothing)."""
+    image = _content_box(image)
+    if image.shape[0] < 3 or image.shape[1] < 3:
+        return 0.0
+    response = np.abs(cv2.filter2D(image.astype(np.float32), -1, _NOISE_KERNEL))
+    return float(np.median(response)) / (6.0 * 0.67448975)
+
+
+def _content_box(image: Gray) -> Gray:
+    """The image without its exactly-white outer margins (all of it if nothing is left)."""
+    marked = image < 255
+    rows = np.flatnonzero(marked.any(axis=1))
+    cols = np.flatnonzero(marked.any(axis=0))
+    if rows.size == 0 or cols.size == 0:
+        return image
+    return image[rows[0] : rows[-1] + 1, cols[0] : cols[-1] + 1]
+
+
 def denoise(image: Gray) -> Gray:
     """3x3 median: removes salt-and-pepper / sensor noise, keeps edges (fast, unlike NLM)."""
     return cv2.medianBlur(image, 3).astype(np.uint8)
+
+
+def needs_border(image: Gray, *, margin_px: int = 4, dark_threshold: int = 110) -> bool:
+    """True only when dark ink touches an outer edge (tightly cropped receipts/screenshots).
+    Padding full pages with pure white creates a synthetic frame on noisy paper that hurts
+    Tesseract's page segmentation."""
+    if image.shape[0] <= margin_px * 2 or image.shape[1] <= margin_px * 2:
+        return False
+    edges = (
+        image[:margin_px, :],
+        image[-margin_px:, :],
+        image[:, :margin_px],
+        image[:, -margin_px:],
+    )
+    return any(float(np.percentile(edge, 5)) < dark_threshold for edge in edges)
+
+
+def add_border(image: Gray, px: int = DEFAULT_BORDER_PX, *, value: int = 255) -> Gray:
+    """Pad a tightly cropped page so Tesseract doesn't drop characters touching an edge."""
+    if px <= 0:
+        return image
+    return cv2.copyMakeBorder(image, px, px, px, px, cv2.BORDER_CONSTANT, value=(value,)).astype(
+        np.uint8
+    )
 
 
 def binarize(image: Gray) -> Gray:

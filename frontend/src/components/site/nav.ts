@@ -2,7 +2,6 @@ import {
   ArrowLeftRight,
   ChartColumn,
   ClipboardCheck,
-  CloudUpload,
   FileStack,
   LayoutDashboard,
   Search,
@@ -12,8 +11,7 @@ import {
 export type NavItem = { href: string; label: string; icon: LucideIcon };
 
 export const NAV_ITEMS: readonly NavItem[] = [
-  { href: "/", label: "Overview", icon: LayoutDashboard },
-  { href: "/upload", label: "Upload", icon: CloudUpload },
+  { href: "/overview", label: "Overview", icon: LayoutDashboard }, // also where files are uploaded
   { href: "/documents", label: "Documents", icon: FileStack },
   { href: "/review", label: "Review", icon: ClipboardCheck },
   { href: "/search", label: "Search", icon: Search },

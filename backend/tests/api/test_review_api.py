@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
 from app.db.enums import (
+    CrossVerificationKind,
     DocumentStatus,
     ExtractionMethod,
     FileType,
@@ -294,6 +295,106 @@ async def test_viewers_read_but_cannot_change(
     )
     assert patch.status_code == 403
     assert (await db_client.post(f"{API}/documents/{doc.id}/reprocess")).status_code == 403
+    assert (await db_client.delete(f"{API}/documents/{doc.id}")).status_code == 403
+
+
+async def test_delete_document_cascades_and_removes_stored_file(
+    db_client: AsyncClient, async_db: AsyncSession, app: FastAPI, api_user: Any
+) -> None:
+    stored = app.state.storage.save(
+        io.BytesIO(make_pdf([INVOICE_TEXT])), extension="pdf", max_bytes=10**7
+    )
+    doc = await add_document(async_db, storage_key=stored.key)
+    other = await add_document(async_db, name="keep.pdf")
+    invoice = await add_invoice(
+        async_db,
+        doc,
+        lines=[("2", "50.00", "100.00")],
+        issues=[{"code": "TOTAL_MISMATCH", "field": "total"}],
+    )
+    async_db.add(
+        Correction(
+            invoice_id=invoice.id,
+            field_path="total",
+            old_value="100.00",
+            new_value="110.00",
+            user_id=api_user.id,
+            invoice_version=2,
+        )
+    )
+    cv = CrossVerification(
+        id=uuid.uuid4(),
+        left_document_id=doc.id,
+        right_document_id=other.id,
+        kind=CrossVerificationKind.PDF_PDF,
+    )
+    async_db.add(cv)
+    async_db.add(
+        CrossVerificationResult(
+            cross_verification_id=cv.id,
+            position=1,
+            left_invoice_id=invoice.id,
+            outcome=MatchOutcome.MISSING_RIGHT,
+        )
+    )
+    await async_db.commit()
+    doc_id, other_id, invoice_id, cv_id = doc.id, other.id, invoice.id, cv.id
+    assert app.state.storage.exists(stored.key)
+
+    response = await db_client.delete(f"{API}/documents/{doc_id}")
+
+    assert response.status_code == 204
+    assert response.content == b""
+    assert not app.state.storage.exists(stored.key)
+    assert (await db_client.get(f"{API}/documents/{doc_id}")).status_code == 404
+
+    async_db.expire_all()
+    assert await async_db.get(Document, doc_id) is None
+    assert await async_db.get(Document, other_id) is not None
+    assert await async_db.scalar(select(Page.id).where(Page.document_id == doc_id)) is None
+    assert (
+        await async_db.scalar(
+            select(ProcessingEvent.id).where(ProcessingEvent.document_id == doc_id)
+        )
+        is None
+    )
+    assert await async_db.get(Invoice, invoice_id) is None
+    assert (
+        await async_db.scalar(select(LineItem.id).where(LineItem.invoice_id == invoice_id)) is None
+    )
+    assert (
+        await async_db.scalar(
+            select(ValidationIssue.id).where(ValidationIssue.invoice_id == invoice_id)
+        )
+        is None
+    )
+    assert (
+        await async_db.scalar(select(Correction.id).where(Correction.invoice_id == invoice_id))
+        is None
+    )
+    assert await async_db.get(CrossVerification, cv_id) is None
+    assert (
+        await async_db.scalar(
+            select(CrossVerificationResult.id).where(
+                CrossVerificationResult.cross_verification_id == cv_id
+            )
+        )
+        is None
+    )
+
+
+async def test_delete_document_not_found_and_missing_file(
+    db_client: AsyncClient, async_db: AsyncSession
+) -> None:
+    missing = await db_client.delete(f"{API}/documents/{uuid.uuid4()}")
+    assert missing.status_code == 404
+    assert missing.json()["error"]["code"] == "NOT_FOUND"
+
+    # A DB row whose file is already absent from disk still deletes cleanly.
+    doc = await add_document(async_db, name="ghost.pdf")
+    deleted = await db_client.delete(f"{API}/documents/{doc.id}")
+    assert deleted.status_code == 204
+    assert (await db_client.get(f"{API}/documents/{doc.id}")).status_code == 404
 
 
 # --- invoices ------------------------------------------------------------------------------
@@ -508,6 +609,19 @@ async def test_renaming_the_number_updates_the_search_keys(
     assert [i["id"] for i in found.json()["items"]] == [str(invoice.id)]
 
 
+async def test_patch_accepts_dd_mm_yyyy_date(
+    db_client: AsyncClient, async_db: AsyncSession
+) -> None:
+    invoice = await add_invoice(async_db, await add_document(async_db))
+    response = await db_client.patch(
+        f"{API}/invoices/{invoice.id}",
+        json={"changes": {"invoice_date": "15-06-2026"}},
+        headers={"If-Match": "1"},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["invoice_date"] == "2026-06-15"
+
+
 # --- issues --------------------------------------------------------------------------------
 
 
@@ -560,6 +674,7 @@ async def test_csv_export_filters_and_blocks_formula_injection(
     rows = list(csv.DictReader(io.StringIO(response.text)))
     assert len(rows) == 1
     assert rows[0]["supplier_name"].startswith("'=")  # not run as a formula
+    assert rows[0]["invoice_date"] == "01-11-2026"
     assert rows[0]["total"] == "-150.00"  # numbers are not mangled
     assert rows[0]["status"] == "ok"
 
@@ -645,3 +760,4 @@ async def test_readiness(db_client: AsyncClient) -> None:
 async def test_everything_needs_a_login(anon_client: AsyncClient) -> None:
     for path in ["/documents", "/invoices", "/stats", "/export/invoices.csv"]:
         assert (await anon_client.get(f"{API}{path}")).status_code == 401, path
+    assert (await anon_client.delete(f"{API}/documents/{uuid.uuid4()}")).status_code == 401
